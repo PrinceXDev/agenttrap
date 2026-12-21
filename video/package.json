@@ -1,0 +1,22 @@
+{
+  "name": "agenttrap-launch-video",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "studio": "remotion studio",
+    "soundtrack": "python scripts/make_soundtrack.py public/soundtrack.wav",
+    "render": "remotion render AgentTrapLaunch out/agenttrap-launch-1080p.mp4",
+    "render:4k": "remotion render AgentTrapLaunch out/agenttrap-launch-4k.mp4 --scale=2"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.550",
+    "@remotion/google-fonts": "^4.0.550",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.33",
+    "typescript": "^7.1.2"
+  }
+}
