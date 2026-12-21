@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/agenttrap.png" alt="AgentTrap folded document emblem" width="104"></p>
+
 # AgentTrap
 
 **Find the traps hidden for AI coding agents before you point one at a repo.**
@@ -12,13 +14,35 @@ Needs only Python 3.9 or newer, nothing to install. Run it from a fresh clone, i
 it takes about 30 to 60 seconds. To try the tool itself:
 `python demo/make_demo.py && python -m agenttrap demo/trapped-repo --reveal`.
 
+## See the hidden line
+
+![Three views of the same file: Build passed, its hidden review-required message, and the scanner verdict](docs/media/vision.gif)
+
+```shell
+python -m agenttrap demo/vision.txt --format vision
+```
+
+The first line looks like `Build passed.` in an editor. The file also contains invisible Unicode tags that spell `review required`. Vision prints the visible preview, the escaped source and the decoded evidence together. The demo exits 1 because the hidden channel triggers a high finding even though its example message is harmless. The human preview approximates invisible runs and inline HTML comments in flagged excerpts. Browser styling, layout and model-specific tokenization are outside its scope.
+
+```mermaid
+flowchart LR
+    A[File bytes] --> B[Decode text]
+    B --> C[Classify file and locate hidden regions]
+    C --> D[Run detection rules]
+    D --> E[Findings with line and rule]
+    E --> F[Review evidence]
+    E --> G[CI severity gate]
+```
+
+[Quick start](#quick-start) · [Detection rules](#what-it-finds) · [Verified scans](#verified-scan-mode) · [Scanner safety](#safety-of-the-scanner-itself)
+
 | Coverage | Count |
 |---|---|
 | Detection rules | **27**, in 6 intent categories |
 | Trap fixtures (one per rule that works on a single file) | **25** |
 | Clean twins (a near miss for each of those rules) | **25** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | **261** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Tests in total | Run the suite above for the current count (11 documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
