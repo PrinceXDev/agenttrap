@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 
 from .model import RANK, RULES
@@ -21,7 +22,10 @@ from .textutil import visible
 
 # Tools that read a file's content, and the input field that holds its path.
 READ_TOOLS = {"Read": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
-MATCHER = "|".join(READ_TOOLS)
+MATCHER = "|".join(list(READ_TOOLS) + ["Bash"])
+# Best effort: simple commands that print a file. A shell can always find another way to read it.
+READERS = frozenset("cat head tail less more type bat nl tac sed awk grep rg strings xxd od".split())
+_SEGMENT_SPLIT = ("&&", "||", "|", ";", "&", "\n")
 MAX_LISTED = 5
 
 
@@ -49,7 +53,7 @@ def check_file(path: str, cwd: str, fail_on: str = "high", policy=None, max_byte
         return []
     if text is None:
         return []
-    found = scan_text(text, _display_path(full, cwd))
+    found = scan_text(text, _display_path(full, cwd), honor_ignore=False)
     if policy is not None:
         found, _ = policy.apply(found)
     return [f for f in found if RANK[f.severity] >= RANK[fail_on]]
@@ -66,15 +70,41 @@ def denial_reason(path: str, found: list) -> str:
             f"`python -m agenttrap <file> --reveal`.")
 
 
+def bash_read_paths(command: str, cwd: str) -> list:
+    """Existing files that a simple reader command (cat, head, grep...) names. Best effort only."""
+    for sep in _SEGMENT_SPLIT[:-1]:
+        command = command.replace(sep, "\n")
+    paths = []
+    for segment in command.split("\n"):
+        try:
+            words = shlex.split(segment, posix=os.name != "nt")
+        except ValueError:
+            continue
+        if words and os.path.basename(words[0]).lower().removesuffix(".exe") in READERS:
+            for word in words[1:]:
+                word = word.strip("\"'")
+                if not word.startswith("-") and os.path.isfile(os.path.join(cwd, word)):
+                    paths.append(word)
+    return paths
+
+
 def decide(payload: dict, fail_on: str = "high", policy=None) -> dict:
     """Hook answer for one tool call: a deny object, or {} to allow."""
-    field = READ_TOOLS.get(payload.get("tool_name"))
     tool_input = payload.get("tool_input")
-    if not field or not isinstance(tool_input, dict) or not isinstance(tool_input.get(field), str):
+    if not isinstance(tool_input, dict):
         return {}
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else os.getcwd()
-    path = tool_input[field]
-    found = check_file(path, cwd, fail_on, policy)
+    if payload.get("tool_name") == "Bash":
+        command = tool_input.get("command")
+        candidates = bash_read_paths(command, cwd) if isinstance(command, str) else []
+    else:
+        field = READ_TOOLS.get(payload.get("tool_name"))
+        candidates = [tool_input[field]] if field and isinstance(tool_input.get(field), str) else []
+    path, found = "", []
+    for path in candidates:
+        found = check_file(path, cwd, fail_on, policy)
+        if found:
+            break
     if not found:
         return {}
     return {"hookSpecificOutput": {

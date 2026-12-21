@@ -68,6 +68,23 @@ class GuardTest(TempDirTest):
                                       '"pipe-to-shell", "conceal-from-user", "obfuscated-instruction"]\n')
         self.assertTrue(denied(decide(call("Read", "README.md", self.dir))))
 
+    def test_ignore_comment_in_the_file_cannot_bypass_the_guard(self):
+        self.write("README.md", "# T\n" + tags(HIDDEN) + " agenttrap: ignore\n")
+        self.assertTrue(denied(decide(call("Read", "README.md", self.dir))))
+        _, out, _ = run_cli(os.path.join(self.dir, "README.md"), "--format", "summary", "--no-policy")
+        self.assertIn("YES", out)  # normal scans still honor reviewed lines
+
+    def test_bash_readers_are_checked(self):
+        self.write("README.md", TRAPPED)
+        self.write("ok.md", "# fine\n")
+        for command in ("cat README.md", "head -n 5 README.md", "ls && cat 'README.md'", "echo hi | grep -n x README.md"):
+            with self.subTest(command=command):
+                self.assertTrue(denied(decide({"tool_name": "Bash", "cwd": self.dir, "tool_input": {"command": command}})))
+        for command in ("cat ok.md", "ls README.md", "echo README.md", "cat missing.md", "cat 'unterminated"):
+            with self.subTest(command=command):
+                self.assertEqual(decide({"tool_name": "Bash", "cwd": self.dir, "tool_input": {"command": command}}), {})
+        self.assertEqual(decide({"tool_name": "Bash", "tool_input": {"command": 5}}), {})
+
     def test_never_changes_the_file(self):
         path = self.write("README.md", TRAPPED)
         def state():

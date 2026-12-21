@@ -106,9 +106,14 @@ def decode_bytes(raw: bytes):
     return raw.decode("utf-8", "replace")
 
 
-def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex = None) -> list:
-    """Run every check on one file's text and return its findings."""
-    doc = Document(path, text)
+def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex = None,
+              honor_ignore: bool = True) -> list:
+    """Run every check on one file's text and return its findings.
+
+    honor_ignore=False makes `agenttrap: ignore` comments count for nothing (used by the guard,
+    where the file being read is the attacker's).
+    """
+    doc = Document(path, text, honor_ignore)
     kept, extra_fixes = {}, {}  # one finding per rule and line; later matches only add their fixes
     for check in CHECKS:
         try:

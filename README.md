@@ -18,7 +18,7 @@ it takes about 30 to 60 seconds. To try the tool itself:
 | Trap fixtures (one per rule that works on a single file) | **25** |
 | Clean twins (a near miss for each of those rules) | **25** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | **236** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Tests in total | **238** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
@@ -250,7 +250,7 @@ Suppress a reviewed line with `agenttrap: ignore` anywhere on it. Skip paths wit
 ## Agent guard
 
 Let the agent protect itself. A Claude Code `PreToolUse` hook runs AgentTrap on a file just before
-`Read`, `Edit`, `MultiEdit` or `NotebookEdit` opens it. If the file has findings at or above `--fail-on`
+`Read`, `Edit`, `MultiEdit` or `NotebookEdit` opens it, and before simple `Bash` readers such as `cat`, `head` and `grep` print it. If the file has findings at or above `--fail-on`
 (default `high`), the read is denied and the agent never sees the content.
 
 ```
@@ -264,7 +264,8 @@ Paste the block into `.claude/settings.json` or `~/.claude/settings.json`. It ru
   goes into the agent's context and the hidden text is the injection.
 - **The repo's own `.agenttrap.toml` is ignored**, so a hostile repo can't switch rules off. Use `--policy FILE` for a policy you trust.
 - Binary, huge, missing and non-file paths are allowed. Bad hook input exits 1 (a visible, non-blocking error).
-- Not covered: reads through `Bash` (`cat file`), `Grep` output and files the agent fetches later. The hook guards the file tools only.
+- **`agenttrap: ignore` comments don't count in the guard.** The file being read is the attacker's, so it can't excuse itself. Normal scans still honor them.
+- Bash support is best effort: it checks files named after a simple reader command. Scripts, redirects, `$(...)`, `find -exec` and similar can still read a file. Not covered: `Grep` output and files the agent fetches later. For real isolation, scan the repo before opening it.
 
 ## Safety of the scanner itself
 
@@ -351,7 +352,7 @@ agenttrap/
   guard.py          --guard: Claude Code PreToolUse hook that denies reads of trapped files
 scan.py             safe launcher for untrusted repos (python -I scan.py <target>)
 action.yml          reusable GitHub Action
-tests/              236 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
+tests/              238 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
 bench/              real_world.py (false-positive benchmark), coverage_report.py (trace-based coverage)
 demo/make_demo.py   builds a sample repo with every trap
 ```
