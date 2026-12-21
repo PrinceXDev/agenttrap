@@ -142,6 +142,20 @@ Run `python -m agenttrap firewall --allow Read --settings` from a trusted AgentT
 
 For a narrower review, run `python -m agenttrap firewall --settings --review "docs/design.md"`. This issues a Read permit for the resolved path and its current SHA-256 digest. A modified, missing, or unlisted file is denied. Repeat `--review` for more files. With any pins present, they restrict every Read, including an explicitly allowed Read. The digest is checked before dispatch. For protection against concurrent changes after that check, review a read-only snapshot. The generated configuration uses the command hook’s argv field and a source checkout containing `scan.py`. [Hook reference](https://code.claude.com/docs/en/hooks)
 
+## Cross-file threat graph
+
+Run `python -m agenttrap graph /path/to/repo --ref HEAD` for a JSON graph anchored to the same commit as Verified Scan Mode. Each directed edge records the flagged source path, line, rule and a literal reference to another tracked file. Resolve repository-root and source-relative spellings. Ambiguous references are omitted. Nodes record scan status and finding count so a reviewer can distinguish an unscanned target from a scanned target. An edge is evidence of a reference in the excerpt. It does not establish execution or data flow.
+
+### Gate a candidate release
+
+```shell
+python -I /trusted/agenttrap/scan.py graph /path/to/repo --base APPROVED_SHA --ref CANDIDATE_SHA --fail-on medium
+```
+
+Supply both revisions from the release system and retain stdout as a JSON build artifact. Exit 0 accepts the delta, 1 blocks a new finding at the threshold, and 2 requests investigation of incomplete evidence. An unchanged binary can remain outside coverage in both commits. A changed or newly added unscanned file needs review. Coverage totals remain visible even when the delta passes.
+
+The report compares finding fingerprints by severity and occurrence count. Its impact map points each affected source toward one changed file through literal references. A null next hop identifies the changed file itself. Removed paths appear separately. An edge records a reference in a flagged excerpt. Computed paths and runtime dependencies require separate inspection.
+
 ## Verified Scan Mode
 
 Run `python -m agenttrap verified /path/to/repo --ref HEAD` to produce a JSON receipt. It records the commit, scanner version, tracked paths, Git object IDs, scan status and findings. The scanner reads committed blobs directly and ignores working-tree changes and repository suppression settings. Use the same scanner version and commit to reproduce the report. Binary files, symlinks, submodules, files over 5 MiB and detector errors make coverage incomplete. Exit 2 means incomplete coverage or a Git error, 1 means complete coverage with high findings, and 0 means complete coverage without high findings. The receipt documents static analysis coverage.

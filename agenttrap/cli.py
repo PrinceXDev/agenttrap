@@ -158,6 +158,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["firewall"]:
         from . import firewall
         return firewall.main(argv[1:])
+    if argv[:1] == ["graph"]:
+        from . import threatgraph
+        return threatgraph.main(argv[1:])
     if argv[:1] == ["verified"]:
         from . import verified
         return verified.main(argv[1:])
