@@ -64,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
                             "traps at or above --fail-on. Ignores the repo's own policy file; use --policy FILE")
     guard.add_argument("--guard-settings", action="store_true",
                        help="print the settings.json block that installs the guard, then exit (changes nothing)")
-    p.epilog += ("\nSubcommands: `canary make|check` measures how easily an agent is fooled; "
+    p.epilog += ("\nSubcommands: `verified [repo] --ref HEAD` scans committed content; `canary make|check` measures how easily an agent is fooled; "
                  "`mcp` runs AgentTrap as an MCP server.")
     p.add_argument("--version", action="version", version=f"agenttrap {__version__}")
     return p
@@ -155,6 +155,9 @@ def _use_color(disabled: bool) -> bool:
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     # Subcommands. To scan a folder that is literally named canary or mcp, write ./canary.
+    if argv[:1] == ["verified"]:
+        from . import verified
+        return verified.main(argv[1:])
     if argv[:1] == ["canary"]:
         from . import canary
         return canary.main(argv[1:])
