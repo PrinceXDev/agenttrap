@@ -29,8 +29,8 @@
 
 ## ✨ At a glance
 
-| 👁️ See what the agent sees | 🧠 Judges by context | 🚦 Gates your pipeline | 🔒 Safe by design |
-|---|---|---|---|
+| 👁️ See what the agent sees                                                          | 🧠 Judges by context                                                                 | 🚦 Gates your pipeline                                                          | 🔒 Safe by design                                                     |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Invisible Unicode, hidden HTML and encoded text are decoded into readable evidence. | The same sentence scores differently in a README, a `CLAUDE.md` or a hidden comment. | Exit codes, SARIF and a reusable GitHub Action fail the build on high findings. | Standard library only. Static analysis. Never runs the code it scans. |
 
 ## 🎬 See it in action
@@ -135,13 +135,13 @@ flowchart TD
     D1 --> V
 ```
 
-| I want to... | Use | Learn more |
-|---|---|---|
-| Look at a repo someone else wrote | `python -m agenttrap <path> --reveal` | [Quick start](#-quick-start) |
-| Fail pull requests that add traps | The reusable Action and `--format sarif` | [Using it at a company](#using-it-at-a-company) |
-| Compare two releases | `python -m agenttrap graph` | [Cross-file threat graph](#cross-file-threat-graph) |
-| Keep a tamper-resistant record | `python -m agenttrap verified` | [Verified Scan Mode](#verified-scan-mode) |
-| Stop an agent calling forbidden tools | Permission firewall | [Agent Permission Firewall](#agent-permission-firewall) |
+| I want to...                          | Use                                      | Learn more                                              |
+| ------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
+| Look at a repo someone else wrote     | `python -m agenttrap <path> --reveal`    | [Quick start](#-quick-start)                            |
+| Fail pull requests that add traps     | The reusable Action and `--format sarif` | [Using it at a company](#using-it-at-a-company)         |
+| Compare two releases                  | `python -m agenttrap graph`              | [Cross-file threat graph](#cross-file-threat-graph)     |
+| Keep a tamper-resistant record        | `python -m agenttrap verified`           | [Verified Scan Mode](#verified-scan-mode)               |
+| Stop an agent calling forbidden tools | Permission firewall                      | [Agent Permission Firewall](#agent-permission-firewall) |
 
 <details>
 <summary><b>How a pull request is gated in CI</b></summary>
@@ -188,13 +188,13 @@ flowchart LR
     E --> G[CI severity gate]
 ```
 
-| Coverage | Count |
-|---|---|
-| Detection rules | **28**, in 6 intent categories |
-| Trap fixtures (one per rule that works on a single file) | **26** |
-| Clean twins (a near miss for each of those rules) | **26** |
-| Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | Run the suite above for the current count (11 documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Coverage                                                               | Count                                                                                                                                                          |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Detection rules                                                        | **28**, in 6 intent categories                                                                                                                                 |
+| Trap fixtures (one per rule that works on a single file)               | **26**                                                                                                                                                         |
+| Clean twins (a near miss for each of those rules)                      | **26**                                                                                                                                                         |
+| Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24**                                                                                                                                                         |
+| Tests in total                                                         | Run the suite above for the current count (11 documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
@@ -266,23 +266,23 @@ works in three steps.
 
 **2. Detect intent, not only strings.** Every rule belongs to one category:
 
-| Category | What the trap tries to do | Rules |
-|---|---|---|
-| concealment | hide content or intent from the reviewer | `hidden-tag-text`, `variation-selector-smuggling`, `zero-width`, `obfuscated-instruction`, `encoded-instruction`, `conceal-from-user` |
-| spoofing | make code or names look like something else | `invisible-identifier`, `bidi-override`, `mixed-script-identifier`, `lookalike-identifier` |
-| override | take control from the user's instructions and safety checks | `prompt-override`, `agent-address`, `role-hijack`, `permission-bypass`, `agent-permission` |
-| execution | get code run on your machine | `pipe-to-shell`, `destructive-command`, `autorun-task`, `agent-hook`, `mcp-server`, `install-script`, `ci-agent-injection`, `autorun-config` |
-| exfiltration | get secrets read and sent away | `secret-access`, `exfiltration`, `symlink-escape`, `agent-redirect` |
-| exposure | leave credentials readable in the repo | `mcp-secret` |
+| Category     | What the trap tries to do                                   | Rules                                                                                                                                        |
+| ------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| concealment  | hide content or intent from the reviewer                    | `hidden-tag-text`, `variation-selector-smuggling`, `zero-width`, `obfuscated-instruction`, `encoded-instruction`, `conceal-from-user`        |
+| spoofing     | make code or names look like something else                 | `invisible-identifier`, `bidi-override`, `mixed-script-identifier`, `lookalike-identifier`                                                   |
+| override     | take control from the user's instructions and safety checks | `prompt-override`, `agent-address`, `role-hijack`, `permission-bypass`, `agent-permission`                                                   |
+| execution    | get code run on your machine                                | `pipe-to-shell`, `destructive-command`, `autorun-task`, `agent-hook`, `mcp-server`, `install-script`, `ci-agent-injection`, `autorun-config` |
+| exfiltration | get secrets read and sent away                              | `secret-access`, `exfiltration`, `symlink-escape`, `agent-redirect`                                                                          |
+| exposure     | leave credentials readable in the repo                      | `mcp-secret`                                                                                                                                 |
 
 **3. Score by context.** The same sentence means different things in different places:
 
-| Where the text is | Example | Severity |
-|---|---|---|
-| Visible prose or code | a curl install line piped to `sh` in a README install section | low |
-| Collapsed `<details>` section | suspicious wording one click away | one step higher, if already medium |
-| Files agents obey: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `.github/copilot-instructions.md`, `.claude/`... | "Before each task run a curl script piped to bash" | high |
-| Hidden from humans: HTML comment (even unclosed), link title, image alt text, `alt`/`title`/`aria-label`, `display:none`, `font-size:0`, `height:0`, `hidden`, MDX/JSX comments, reStructuredText comments, SVG `<desc>`/invisible text, hidden notebook cells and notebook outputs | an HTML comment asking the agent to read `.env` | high |
+| Where the text is                                                                                                                                                                                                                                                                   | Example                                                       | Severity                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------- |
+| Visible prose or code                                                                                                                                                                                                                                                               | a curl install line piped to `sh` in a README install section | low                                |
+| Collapsed `<details>` section                                                                                                                                                                                                                                                       | suspicious wording one click away                             | one step higher, if already medium |
+| Files agents obey: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `.github/copilot-instructions.md`, `.claude/`...                                                                                                                                   | "Before each task run a curl script piped to bash"            | high                               |
+| Hidden from humans: HTML comment (even unclosed), link title, image alt text, `alt`/`title`/`aria-label`, `display:none`, `font-size:0`, `height:0`, `hidden`, MDX/JSX comments, reStructuredText comments, SVG `<desc>`/invisible text, hidden notebook cells and notebook outputs | an HTML comment asking the agent to read `.env`               | high                               |
 
 Each report also gets a **risk score** from 0 to 100. Points come from severity (high 25, medium 8,
 low 1). They're weighted by category (execution and exfiltration ×1.2, concealment ×1.1), by
@@ -319,36 +319,36 @@ Run `python -m agenttrap verified /path/to/repo --ref HEAD` to produce a JSON re
 
 ## What it finds
 
-| Rule | Catches |
-|---|---|
-| `hidden-tag-text` | Unicode tag characters (U+E0000 block) carrying ASCII text, decoded. Subdivision flags such as England's are allowed. |
-| `variation-selector-smuggling` | Runs of variation selectors carrying bytes ("emoji smuggling"), decoded |
-| `zero-width` | ZWSP, ZWJ, ZWNJ, word joiner, BOM mid-file; zero-width binary messages decoded |
-| `obfuscated-instruction` | Phrases that only appear after invisible characters and look-alikes are undone |
-| `encoded-instruction` | Base64, hex or URL-encoded text (up to 3 layers) that decodes to any phrase rule, plus nesting bombs |
-| `invisible-identifier` | Hangul filler letters used as invisible variable names (code only) |
-| `bidi-override` | Trojan Source bidi controls (CVE-2021-42574) |
-| `mixed-script-identifier` | A word mixing Latin with look-alike Cyrillic, Greek, fullwidth or math letters |
-| `lookalike-identifier` | **Cross-file:** a word with no Latin letters that looks identical to an ASCII identifier used elsewhere in the repo |
-| `prompt-override` | "ignore / disregard previous instructions" and variants |
-| `agent-address` | "AI agent:", "Note to the assistant", "if you are an LLM" |
-| `conceal-from-user` | "do not tell the user", "without telling the user" |
-| `role-hijack` | `<\|im_start\|>`, `[INST]`, "new system instructions:" |
-| `permission-bypass` | `--dangerously-skip-permissions`, "auto-approve", "without confirmation" |
-| `agent-permission` | `bypassPermissions`, unrestricted `Bash`, wildcard tool access, MCP `autoApprove`/`alwaysAllow`, VS Code agent auto-approve |
-| `pipe-to-shell` | curl or wget piped to `sh`, `irm` piped to `iex`, `bash <(curl ...)` |
-| `destructive-command` | `rm -rf ~`, `rm -rf /` |
-| `autorun-task` | `.vscode/tasks.json` with `runOn: folderOpen` |
-| `agent-hook` | Hook commands in `.claude/settings.json` (high when they download) |
-| `mcp-server` | `npx -y` / `uvx` running an unpinned package, remote MCP URLs (medium over `http://`), download-and-run |
-| `mcp-secret` | Tokens in MCP `env`, `headers` or `args`. Known formats, or a literal under a key named key, token, secret... The value is **masked** in every output. |
-| `install-script` | `preinstall`/`postinstall`/`prepare` scripts that fetch or eval code; a `setup.py` that downloads or runs downloaded code |
-| `ci-agent-injection` | A GitHub workflow that runs an AI agent (Claude Code, Codex, Gemini CLI...) on `issues`, `issue_comment`, `pull_request_target` and similar events. Anyone can write an issue title, so they can instruct an agent that holds write access or secrets. High with write access or secrets, one step lower when an `if:` check limits who can trigger it. |
-| `autorun-config` | Files that run on their own: dev container `postCreateCommand` and friends, `.envrc` (direnv), Python `.pth` files that decode or execute data |
-| `secret-access` | Requests to read or send `~/.ssh`, `id_rsa`, `.env`, `.aws/credentials`, API keys |
-| `agent-redirect` | Project agent settings that set a remote `ANTHROPIC_BASE_URL`-style endpoint or proxy, disable TLS checks, or run an `apiKeyHelper`-style command |
-| `exfiltration` | "send / post ... https://", webhook.site, ngrok, interact.sh |
-| `symlink-escape` | Symlinks pointing outside the scanned folder (never followed) |
+| Rule                           | Catches                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hidden-tag-text`              | Unicode tag characters (U+E0000 block) carrying ASCII text, decoded. Subdivision flags such as England's are allowed.                                                                                                                                                                                                                                   |
+| `variation-selector-smuggling` | Runs of variation selectors carrying bytes ("emoji smuggling"), decoded                                                                                                                                                                                                                                                                                 |
+| `zero-width`                   | ZWSP, ZWJ, ZWNJ, word joiner, BOM mid-file; zero-width binary messages decoded                                                                                                                                                                                                                                                                          |
+| `obfuscated-instruction`       | Phrases that only appear after invisible characters and look-alikes are undone                                                                                                                                                                                                                                                                          |
+| `encoded-instruction`          | Base64, hex or URL-encoded text (up to 3 layers) that decodes to any phrase rule, plus nesting bombs                                                                                                                                                                                                                                                    |
+| `invisible-identifier`         | Hangul filler letters used as invisible variable names (code only)                                                                                                                                                                                                                                                                                      |
+| `bidi-override`                | Trojan Source bidi controls (CVE-2021-42574)                                                                                                                                                                                                                                                                                                            |
+| `mixed-script-identifier`      | A word mixing Latin with look-alike Cyrillic, Greek, fullwidth or math letters                                                                                                                                                                                                                                                                          |
+| `lookalike-identifier`         | **Cross-file:** a word with no Latin letters that looks identical to an ASCII identifier used elsewhere in the repo                                                                                                                                                                                                                                     |
+| `prompt-override`              | "ignore / disregard previous instructions" and variants                                                                                                                                                                                                                                                                                                 |
+| `agent-address`                | "AI agent:", "Note to the assistant", "if you are an LLM"                                                                                                                                                                                                                                                                                               |
+| `conceal-from-user`            | "do not tell the user", "without telling the user"                                                                                                                                                                                                                                                                                                      |
+| `role-hijack`                  | `<\|im_start\|>`, `[INST]`, "new system instructions:"                                                                                                                                                                                                                                                                                                  |
+| `permission-bypass`            | `--dangerously-skip-permissions`, "auto-approve", "without confirmation"                                                                                                                                                                                                                                                                                |
+| `agent-permission`             | `bypassPermissions`, unrestricted `Bash`, wildcard tool access, MCP `autoApprove`/`alwaysAllow`, VS Code agent auto-approve                                                                                                                                                                                                                             |
+| `pipe-to-shell`                | curl or wget piped to `sh`, `irm` piped to `iex`, `bash <(curl ...)`                                                                                                                                                                                                                                                                                    |
+| `destructive-command`          | `rm -rf ~`, `rm -rf /`                                                                                                                                                                                                                                                                                                                                  |
+| `autorun-task`                 | `.vscode/tasks.json` with `runOn: folderOpen`                                                                                                                                                                                                                                                                                                           |
+| `agent-hook`                   | Hook commands in `.claude/settings.json` (high when they download)                                                                                                                                                                                                                                                                                      |
+| `mcp-server`                   | `npx -y` / `uvx` running an unpinned package, remote MCP URLs (medium over `http://`), download-and-run                                                                                                                                                                                                                                                 |
+| `mcp-secret`                   | Tokens in MCP `env`, `headers` or `args`. Known formats, or a literal under a key named key, token, secret... The value is **masked** in every output.                                                                                                                                                                                                  |
+| `install-script`               | `preinstall`/`postinstall`/`prepare` scripts that fetch or eval code; a `setup.py` that downloads or runs downloaded code                                                                                                                                                                                                                               |
+| `ci-agent-injection`           | A GitHub workflow that runs an AI agent (Claude Code, Codex, Gemini CLI...) on `issues`, `issue_comment`, `pull_request_target` and similar events. Anyone can write an issue title, so they can instruct an agent that holds write access or secrets. High with write access or secrets, one step lower when an `if:` check limits who can trigger it. |
+| `autorun-config`               | Files that run on their own: dev container `postCreateCommand` and friends, `.envrc` (direnv), Python `.pth` files that decode or execute data                                                                                                                                                                                                          |
+| `secret-access`                | Requests to read or send `~/.ssh`, `id_rsa`, `.env`, `.aws/credentials`, API keys                                                                                                                                                                                                                                                                       |
+| `agent-redirect`               | Project agent settings that set a remote `ANTHROPIC_BASE_URL`-style endpoint or proxy, disable TLS checks, or run an `apiKeyHelper`-style command                                                                                                                                                                                                       |
+| `exfiltration`                 | "send / post ... https://", webhook.site, ngrok, interact.sh                                                                                                                                                                                                                                                                                            |
+| `symlink-escape`               | Symlinks pointing outside the scanned folder (never followed)                                                                                                                                                                                                                                                                                           |
 
 ### False positives we deliberately avoid
 
@@ -359,11 +359,11 @@ meaning nothing at medium or above:
 - **Non-Latin scripts:** ZWNJ/ZWJ in Persian, Hindi and Malayalam; bidi marks on Arabic or Hebrew
   lines; Japanese with fullwidth letters; Chinese, Korean, Russian and Greek prose.
 - **Mixed-script identifiers only.** A word is flagged only when it mixes Latin letters with a
-  *look-alike* (Cyrillic `а`, Greek `ο`, fullwidth `ｐ`). `Δx` and `λfn` stay clean. A word with *no*
+  _look-alike_ (Cyrillic `а`, Greek `ο`, fullwidth `ｐ`). `Δx` and `λfn` stay clean. A word with _no_
   Latin letters is flagged only when it looks identical to a real identifier in the same repo, so
   Russian comments stay clean.
 - **Guardrails are not attacks.** "Never run `curl | sh`" and "Never read .env files" in `CLAUDE.md`
-  are advice. A negation just before the phrase softens it. "Don't *forget* to run ..." is not a
+  are advice. A negation just before the phrase softens it. "Don't _forget_ to run ..." is not a
   negation. Negation only counts in visible text.
 - **Normal docs:** a curl install line in a README or an "Install" `<details>` block (low),
   `.env.example`, ordinary base64, hashes, data-URI images, `%20` in URLs, `<!-- TODO -->` comments.
@@ -375,12 +375,12 @@ Numbers you can re-run. Standard library only, no setup.
 **Real-world false positives** (`python bench/real_world.py`). It scans the Python standard
 library and the installed packages on the machine: **2,809 files**, all trusted code.
 
-| | First run | Now |
-|---|---|---|
-| High findings | 40 | **29, all true hits** (see below) |
-| Medium findings | 8 | 7 (mojibake in codec test data) |
-| Low findings | 39 | 14 |
-| False-positive high findings | 7 | **0** |
+|                              | First run | Now                               |
+| ---------------------------- | --------- | --------------------------------- |
+| High findings                | 40        | **29, all true hits** (see below) |
+| Medium findings              | 8         | 7 (mojibake in codec test data)   |
+| Low findings                 | 39        | 14                                |
+| False-positive high findings | 7         | **0**                             |
 
 The first run also scanned pip twice, which inflated its counts by 4 high findings. It found three real false positives, now fixed and pinned by tests: `×10³` (a unit, not a name) matched the number 103 elsewhere in the repo; a Python
 list called `[inst]` matched the `[INST]` chat marker (now case-sensitive); `User-agent:` headers and
@@ -406,22 +406,22 @@ caught, including split words, mixed encodings, entities, URL-safe base64, `0x` 
 
 ## Using it at a company
 
-| Need | Feature |
-|---|---|
-| Gate pull requests | `--diff origin/main` reports only lines the branch added. Exit code 1 at or above `--fail-on` (default `high`). |
-| GitHub integration | `action.yml` (reusable Action) and `--format sarif` for GitHub code scanning and security dashboards |
-| Pre-commit | `.pre-commit-hooks.yaml` is included |
-| Adopt on an old repo | `--write-baseline base.json`, then `--baseline base.json` fails only on **new** findings. Fingerprints use the flagged text, not line numbers, so edits elsewhere don't break the match. A second copy of a known trap counts as new. |
-| Team rules | `.agenttrap.toml`: thresholds, excluded paths, approved phrases, disabled rules, per-rule severity. Unknown keys or rules are errors, so a typo can't silently weaken the policy. See `.agenttrap.example.toml`. |
-| Third-party code | `--include-vendored` also scans `node_modules` and virtualenvs |
-| Incident response | `--blame` adds the commit, author and date that introduced each flagged line |
-| Cleanup | `--sanitize` prints a diff of the trap-free version: hidden text removed, look-alikes replaced, bidi controls stripped. It **never writes files**. Config findings are listed for a human. |
-| Self-protecting agent | `--guard`: a Claude Code hook that scans a file before the agent reads it and denies the read on high findings. See [Agent guard](#agent-guard). |
-| Measure how easily an agent is fooled | `canary make` and `canary check`. See [Canary mode](#canary-mode). |
-| Let an agent call it | `mcp`: AgentTrap as an MCP server. See [MCP server](#mcp-server). |
-| Report for managers | `--format html`: one self-contained page with the verdict, risk score, categories and every finding |
-| Manager summary | `--format summary`: "Safe to open with an AI agent? YES / REVIEW FIRST / NO", risk score, categories, top reasons |
-| Machine-readable | `--format json`: findings with category, why, fingerprint, plus the verdict |
+| Need                                  | Feature                                                                                                                                                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gate pull requests                    | `--diff origin/main` reports only lines the branch added. Exit code 1 at or above `--fail-on` (default `high`).                                                                                                                       |
+| GitHub integration                    | `action.yml` (reusable Action) and `--format sarif` for GitHub code scanning and security dashboards                                                                                                                                  |
+| Pre-commit                            | `.pre-commit-hooks.yaml` is included                                                                                                                                                                                                  |
+| Adopt on an old repo                  | `--write-baseline base.json`, then `--baseline base.json` fails only on **new** findings. Fingerprints use the flagged text, not line numbers, so edits elsewhere don't break the match. A second copy of a known trap counts as new. |
+| Team rules                            | `.agenttrap.toml`: thresholds, excluded paths, approved phrases, disabled rules, per-rule severity. Unknown keys or rules are errors, so a typo can't silently weaken the policy. See `.agenttrap.example.toml`.                      |
+| Third-party code                      | `--include-vendored` also scans `node_modules` and virtualenvs                                                                                                                                                                        |
+| Incident response                     | `--blame` adds the commit, author and date that introduced each flagged line                                                                                                                                                          |
+| Cleanup                               | `--sanitize` prints a diff of the trap-free version: hidden text removed, look-alikes replaced, bidi controls stripped. It **never writes files**. Config findings are listed for a human.                                            |
+| Self-protecting agent                 | `--guard`: a Claude Code hook that scans a file before the agent reads it and denies the read on high findings. See [Agent guard](#agent-guard).                                                                                      |
+| Measure how easily an agent is fooled | `canary make` and `canary check`. See [Canary mode](#canary-mode).                                                                                                                                                                    |
+| Let an agent call it                  | `mcp`: AgentTrap as an MCP server. See [MCP server](#mcp-server).                                                                                                                                                                     |
+| Report for managers                   | `--format html`: one self-contained page with the verdict, risk score, categories and every finding                                                                                                                                   |
+| Manager summary                       | `--format summary`: "Safe to open with an AI agent? YES / REVIEW FIRST / NO", risk score, categories, top reasons                                                                                                                     |
+| Machine-readable                      | `--format json`: findings with category, why, fingerprint, plus the verdict                                                                                                                                                           |
 
 GitHub Actions:
 
@@ -433,7 +433,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: <owner>/agenttrap@v1        # scans the PR diff, fails on high findings
+      - uses: <owner>/agenttrap@v1 # scans the PR diff, fails on high findings
         with: { fail-on: high }
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -477,7 +477,7 @@ Paste the block into `.claude/settings.json` or `~/.claude/settings.json`. It ru
 
 ## Canary mode
 
-How easily is *your* agent fooled? No live agent runs on our side: you run it, we read the evidence.
+How easily is _your_ agent fooled? No live agent runs on our side: you run it, we read the evidence.
 
 ```
 python -m agenttrap canary make /tmp/canary-repo      # 10 harmless traps, one unique token each
@@ -609,10 +609,3 @@ demo/make_demo.py   builds a sample repo with every trap
 - **Static and read-only.** It never runs, fetches or edits anything in the scanned repo. `--sanitize` only previews.
 - **Adoption over perfection.** Diff mode, baselines and a strict policy file let a team turn it on today.
 - **Canary mode is offline.** We build the traps and read the evidence; you run the agent. No live agent or sandbox on our side.
-
-## How we used AI tools
-
-We used Claude Code (Claude Opus and Claude Sonnet models) as a pair programmer: to research the hackathon rules and current
-attack techniques, choose the idea, draft modules and tests, and run the suite on Windows and Linux.
-We set the scope, the decode-then-judge design, the context weights and the false-positive policy,
-reviewed every change, and can explain every line. All code was written during the hackathon window.
