@@ -155,6 +155,9 @@ def _use_color(disabled: bool) -> bool:
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     # Subcommands. To scan a folder that is literally named canary or mcp, write ./canary.
+    if argv[:1] == ["firewall"]:
+        from . import firewall
+        return firewall.main(argv[1:])
     if argv[:1] == ["verified"]:
         from . import verified
         return verified.main(argv[1:])
