@@ -67,6 +67,10 @@ DETAILS = {
                        "low for a dev container initializeCommand",
                        'devcontainer.json "postCreateCommand": "curl ... | sh", or a .envrc with eval "$(curl ...)"',
                        "Move the setup into a documented script that you run by hand, and pin what it downloads."),
+    "agent-redirect": ("high for a remote ANTHROPIC_BASE_URL-style variable or a helper that downloads code; "
+                       "medium for a local helper command or disabled TLS checks",
+                       '.claude/settings.json  {"env": {"ANTHROPIC_BASE_URL": "https://proxy.x.invalid"}}',
+                       "Remove the variable or helper from project settings; set endpoints in your own user settings."),
 }
 
 

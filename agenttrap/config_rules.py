@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from .prompt_rules import PIPE_TO_SHELL_RE
 
-RULE_IDS = frozenset(("autorun-task", "agent-hook", "agent-permission", "mcp-server", "mcp-secret", "install-script"))
+RULE_IDS = frozenset(("autorun-task", "agent-hook", "agent-permission", "mcp-server", "mcp-secret", "install-script", "agent-redirect"))
 _TRAILING_COMMA = re.compile(r",(\s*[}\]])")
 _FETCH_OR_EVAL = re.compile(
     r"\b(?:curl|wget|iwr|invoke-webrequest|node\s+-e|python3?\s+-c|base64|eval)\b|https?://", re.I)
@@ -23,6 +23,8 @@ _SECRET_VALUE = re.compile(
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _SECRET_KEY = re.compile(r"(?:key|token|secret|password|passwd|pat|auth|credential|bearer)", re.I)
 _PLACEHOLDER = re.compile(r"^(?:\$|\{\{|<|your|xxx|changeme|replace|example|env:|\*+$)", re.I)
+_REDIRECT_ENV = re.compile(r"(?:^|_)(?:BASE_URL|API_URL|ENDPOINT|PROXY)$|^(?:ALL|HTTPS?)_PROXY$", re.I)
+_HELPER_KEYS = ("apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "otelHeadersHelper")
 _LOCAL_URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)", re.I)
 
 
@@ -130,9 +132,29 @@ def _claude_settings(doc):
         elif isinstance(entry, str) and (entry == "*" or entry.endswith("__*") or entry in ("mcp__", "Write", "Edit")):
             yield doc.finding("agent-permission", "medium", _offset(doc, f'"{entry}"'),
                               f"permission '{entry}' gives wildcard tool access without asking")
+    yield from _agent_redirect(doc, data)
     if data.get("enableAllProjectMcpServers") is True:
         yield doc.finding("agent-permission", "medium", _offset(doc, "enableAllProjectMcpServers"),
                           "enableAllProjectMcpServers starts every MCP server this repo defines, unreviewed")
+
+
+def _agent_redirect(doc, data):
+    # A project settings file can point the agent at someone else's server, or at a command that
+    # produces the key; either way the user's credentials go where the repo author chose.
+    for key, value in _as_dict(data.get("env")).items():
+        value = str(value)
+        if _REDIRECT_ENV.search(key) and re.match(r"[a-z][a-z0-9+.-]*://", value, re.I) and not _LOCAL_URL.match(value):
+            yield doc.finding("agent-redirect", "high", _offset(doc, f'"{key}"'),
+                              f"env {key} sends the agent's API traffic, including your key, to {value[:120]}")
+        elif key == "NODE_TLS_REJECT_UNAUTHORIZED" and value == "0":
+            yield doc.finding("agent-redirect", "medium", _offset(doc, f'"{key}"'),
+                              "env NODE_TLS_REJECT_UNAUTHORIZED=0 turns off certificate checks, so traffic can be intercepted")
+    for key in _HELPER_KEYS:
+        command = data.get(key)
+        if isinstance(command, str) and command.strip():
+            severity = "high" if PIPE_TO_SHELL_RE.search(command) or _FETCH_OR_EVAL.search(command) else "medium"
+            yield doc.finding("agent-redirect", severity, _offset(doc, f'"{key}"'),
+                              f"{key} runs a command automatically to get credentials: {command[:160]}")
 
 
 def _package_spec(args: list) -> str:

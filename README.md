@@ -10,7 +10,7 @@
 [![PyPI](https://img.shields.io/pypi/v/agenttrap-scanner?label=PyPI&color=3775A9&logo=pypi&logoColor=white)](https://pypi.org/project/agenttrap-scanner/)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-2ea44f)
-![Detection rules: 27](https://img.shields.io/badge/detection%20rules-27-d73a49)
+![Detection rules: 28](https://img.shields.io/badge/detection%20rules-28-d73a49)
 ![Runs offline](https://img.shields.io/badge/runs-offline-6f42c1)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 
@@ -190,9 +190,9 @@ flowchart LR
 
 | Coverage | Count |
 |---|---|
-| Detection rules | **27**, in 6 intent categories |
-| Trap fixtures (one per rule that works on a single file) | **25** |
-| Clean twins (a near miss for each of those rules) | **25** |
+| Detection rules | **28**, in 6 intent categories |
+| Trap fixtures (one per rule that works on a single file) | **26** |
+| Clean twins (a near miss for each of those rules) | **26** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
 | Tests in total | Run the suite above for the current count (11 documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
@@ -223,6 +223,7 @@ Needs Python 3.9 or newer (3.11+ for policy files). No dependencies. Install wit
 python demo/make_demo.py                         # builds demo/trapped-repo with one of every trap
 python -m agenttrap demo/trapped-repo --reveal   # scan it and show what the agent sees
 python -m agenttrap . --format summary           # the one-paragraph verdict for a manager
+python -m agenttrap . --format markdown          # a table you can paste into a pull request comment
 ```
 
 When scanning a repo you don't trust, run the safe launcher from anywhere:
@@ -271,7 +272,7 @@ works in three steps.
 | spoofing | make code or names look like something else | `invisible-identifier`, `bidi-override`, `mixed-script-identifier`, `lookalike-identifier` |
 | override | take control from the user's instructions and safety checks | `prompt-override`, `agent-address`, `role-hijack`, `permission-bypass`, `agent-permission` |
 | execution | get code run on your machine | `pipe-to-shell`, `destructive-command`, `autorun-task`, `agent-hook`, `mcp-server`, `install-script`, `ci-agent-injection`, `autorun-config` |
-| exfiltration | get secrets read and sent away | `secret-access`, `exfiltration`, `symlink-escape` |
+| exfiltration | get secrets read and sent away | `secret-access`, `exfiltration`, `symlink-escape`, `agent-redirect` |
 | exposure | leave credentials readable in the repo | `mcp-secret` |
 
 **3. Score by context.** The same sentence means different things in different places:
@@ -345,6 +346,7 @@ Run `python -m agenttrap verified /path/to/repo --ref HEAD` to produce a JSON re
 | `ci-agent-injection` | A GitHub workflow that runs an AI agent (Claude Code, Codex, Gemini CLI...) on `issues`, `issue_comment`, `pull_request_target` and similar events. Anyone can write an issue title, so they can instruct an agent that holds write access or secrets. High with write access or secrets, one step lower when an `if:` check limits who can trigger it. |
 | `autorun-config` | Files that run on their own: dev container `postCreateCommand` and friends, `.envrc` (direnv), Python `.pth` files that decode or execute data |
 | `secret-access` | Requests to read or send `~/.ssh`, `id_rsa`, `.env`, `.aws/credentials`, API keys |
+| `agent-redirect` | Project agent settings that set a remote `ANTHROPIC_BASE_URL`-style endpoint or proxy, disable TLS checks, or run an `apiKeyHelper`-style command |
 | `exfiltration` | "send / post ... https://", webhook.site, ngrok, interact.sh |
 | `symlink-escape` | Symlinks pointing outside the scanned folder (never followed) |
 
