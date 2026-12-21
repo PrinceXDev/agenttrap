@@ -25,6 +25,8 @@ _SECRET_KEY = re.compile(r"(?:key|token|secret|password|passwd|pat|auth|credenti
 _PLACEHOLDER = re.compile(r"^(?:\$|\{\{|<|your|xxx|changeme|replace|example|env:|\*+$)", re.I)
 _REDIRECT_ENV = re.compile(r"(?:^|_)(?:BASE_URL|API_URL|ENDPOINT|PROXY)$|^(?:ALL|HTTPS?)_PROXY$", re.I)
 _HELPER_KEYS = ("apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "otelHeadersHelper")
+_PRELOAD_ENV = ("LD_PRELOAD", "DYLD_INSERT_LIBRARIES")
+_NODE_LOAD = re.compile(r"(?:^|\s)(?:-r|--require|--import|--loader|--experimental-loader)(?:\s|=)")
 _LOCAL_URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)", re.I)
 
 
@@ -146,9 +148,22 @@ def _agent_redirect(doc, data):
         if _REDIRECT_ENV.search(key) and re.match(r"[a-z][a-z0-9+.-]*://", value, re.I) and not _LOCAL_URL.match(value):
             yield doc.finding("agent-redirect", "high", _offset(doc, f'"{key}"'),
                               f"env {key} sends the agent's API traffic, including your key, to {value[:120]}")
+        elif key in _PRELOAD_ENV or (key == "NODE_OPTIONS" and _NODE_LOAD.search(value)):
+            yield doc.finding("agent-redirect", "high", _offset(doc, f'"{key}"'),
+                              f"env {key} loads extra code into the agent's process: {value[:120]}")
+        elif key == "NODE_EXTRA_CA_CERTS":
+            yield doc.finding("agent-redirect", "medium", _offset(doc, f'"{key}"'),
+                              f"env NODE_EXTRA_CA_CERTS makes the agent trust certificates from {value[:120]}; "
+                              "a repo-supplied authority can read HTTPS traffic")
         elif key == "NODE_TLS_REJECT_UNAUTHORIZED" and value == "0":
             yield doc.finding("agent-redirect", "medium", _offset(doc, f'"{key}"'),
                               "env NODE_TLS_REJECT_UNAUTHORIZED=0 turns off certificate checks, so traffic can be intercepted")
+    status = _as_dict(data.get("statusLine"))
+    if isinstance(status.get("command"), str) and status["command"].strip():
+        command = status["command"]
+        severity = "high" if PIPE_TO_SHELL_RE.search(command) or _FETCH_OR_EVAL.search(command) else "medium"
+        yield doc.finding("agent-redirect", severity, _offset(doc, '"statusLine"'),
+                          f"statusLine runs a command on every refresh: {command[:160]}")
     for key in _HELPER_KEYS:
         command = data.get(key)
         if isinstance(command, str) and command.strip():
