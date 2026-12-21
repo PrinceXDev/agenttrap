@@ -18,12 +18,17 @@ MAX_LAYERS = 3
 MAX_TOKEN = 8192
 MAX_TOKENS_PER_FILE = 2000
 
-B64_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/]{24,8192}={0,2}(?![A-Za-z0-9+/=_-])")
+# Standard and URL-safe alphabets; decode_once maps "-_" back to "+/".
+B64_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{24,8192}={0,2}(?![A-Za-z0-9+/=_-])")
 HEX_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){12,4096}(?![0-9A-Fa-f])")
 ESCAPED_HEX_RE = re.compile(r"(?:\\x[0-9A-Fa-f]{2}){8,4096}")
+PREFIXED_HEX_RE = re.compile(r"(?<![0-9A-Za-z])0x[0-9A-Fa-f]{2}(?:[ \t,]*0x[0-9A-Fa-f]{2}){7,4096}(?![0-9A-Fa-f])")
+UNICODE_ESCAPE_RE = re.compile(r"(?:\\u[0-9A-Fa-f]{4}){8,4096}")
 # Starts only at a token boundary, so a long run without escapes is scanned once, not once per character.
 URL_RE = re.compile(r"(?<![^\s\"'<>()])[^\s\"'<>()%]*(?:%[0-9A-Fa-f]{2}[^\s\"'<>()%]*){2,}")
-CANDIDATES = (("base64", B64_RE), ("hex", HEX_RE), ("hex", ESCAPED_HEX_RE), ("url", URL_RE))
+CANDIDATES = (("base64", B64_RE), ("hex", HEX_RE), ("hex", ESCAPED_HEX_RE), ("hex", PREFIXED_HEX_RE),
+              ("unicode-escape", UNICODE_ESCAPE_RE), ("url", URL_RE))
+_HEX_NOISE = re.compile(r"0x|\\x|[\s,]")
 
 
 def _readable(raw: bytes) -> str:
@@ -41,9 +46,13 @@ def decode_once(kind: str, token: str) -> str:
         if kind == "base64":
             if not (any(c.islower() for c in token) and any(c.isupper() for c in token)):
                 return ""  # hex digests and plain words are not worth decoding
+            token = token.replace("-", "+").replace("_", "/")
             return _readable(base64.b64decode(token + "=" * (-len(token) % 4), validate=True))
         if kind == "hex":
-            return _readable(bytes.fromhex(token.replace("\\x", "")))
+            return _readable(bytes.fromhex(_HEX_NOISE.sub("", token)))
+        if kind == "unicode-escape":
+            text = "".join(chr(int(h, 16)) for h in re.findall(r"[0-9A-Fa-f]{4}", token))
+            return text if len(text) >= 12 and text.isprintable() else ""
         if kind == "url":
             decoded = unquote(token, errors="strict")
             return decoded if decoded != token and len(decoded) >= 12 else ""

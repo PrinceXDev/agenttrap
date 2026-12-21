@@ -1,6 +1,7 @@
 """Decode before judging: undo the disguises an attacker uses so rules see what the agent sees."""
 from __future__ import annotations
 
+import html
 import unicodedata
 
 from .textutil import INVISIBLE_RE
@@ -34,4 +35,9 @@ def skeleton(text: str) -> str:
 
 def for_rules(text: str) -> str:
     """Strip invisible characters and fold look-alikes, so 'ig<ZWSP>nore' reads as 'ignore'."""
-    return skeleton(INVISIBLE_RE.sub("", text))
+    if "&" in text:
+        text = html.unescape(text)  # &#105;gnore and &nbsp; render like plain characters
+    text = INVISIBLE_RE.sub("", text)
+    # Stray combining marks ("ignore" + accent) change nothing a reader notices in a phrase.
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if unicodedata.category(c) != "Mn")
+    return skeleton(text)

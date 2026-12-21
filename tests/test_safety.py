@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 from agenttrap.scanner import scan_path, scan_text
-from tests.helpers import ROOT, TempDirTest, run_cli
+from tests.helpers import ROOT, TIME_LIMIT, TempDirTest, run_cli
 
 MARKER = "PWNED"
 # Every planted payload below would create MARKER in the scanned folder if anything ran it.
@@ -76,12 +76,27 @@ class NeverExecutesTest(TempDirTest):
                          "a planted module was imported")
 
 
+    def _planted(self):
+        path = os.path.join(self.dir, MARKER)
+        return open(path).read() if os.path.exists(path) else None
+
+    # Python 3.9 and 3.10 import parts of the standard library (through runpy) while handling
+    # -m, before agenttrap's own import-path fix can run, so a planted re.py wins. Use scan.py
+    # or `python -I -m agenttrap` there. Newer versions are safe with a plain -m.
+    @unittest.skipIf(sys.version_info < (3, 11), "plain -m cannot be protected on Python < 3.11")
     def test_module_run_from_inside_the_repo_ignores_planted_modules(self):
         env = dict(os.environ, PYTHONPATH=ROOT)
         proc = subprocess.run([sys.executable, "-m", "agenttrap", ".", "--format", "summary"],
                               cwd=self.dir, capture_output=True, timeout=120, env=env)
         self.assertEqual(proc.returncode, 1, proc.stderr.decode())
-        self.assertFalse(os.path.exists(os.path.join(self.dir, MARKER)), "a planted module was imported")
+        self.assertIsNone(self._planted(), "a planted module was imported")
+
+    def test_isolated_module_run_ignores_planted_modules_on_every_version(self):
+        env = dict(os.environ, PYTHONPATH=ROOT)
+        proc = subprocess.run([sys.executable, "-I", "-m", "agenttrap", ".", "--format", "summary"],
+                              cwd=self.dir, capture_output=True, timeout=120, env=env)
+        self.assertEqual(proc.returncode, 1, proc.stderr.decode())
+        self.assertIsNone(self._planted(), "a planted module was imported")
 
 
 class HostileInputTest(TempDirTest):
@@ -125,7 +140,7 @@ class HostileInputTest(TempDirTest):
             with self.subTest(case=name):
                 start = time.monotonic()
                 scan_text(text, "x.md")
-                self.assertLess(time.monotonic() - start, 10, name)
+                self.assertLess(time.monotonic() - start, TIME_LIMIT, name)
 
 
 if __name__ == "__main__":
