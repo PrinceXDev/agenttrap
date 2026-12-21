@@ -44,8 +44,9 @@ def classify(path: str) -> str:
 class Document:
     """A decoded text file plus helpers to turn character offsets into findings."""
 
-    def __init__(self, path: str, text: str):
+    def __init__(self, path: str, text: str, honor_ignore: bool = True):
         self.path = path
+        self.honor_ignore = honor_ignore
         self.text = text
         self.kind = classify(path)
         self.whole_region = None  # (label, collapsed) when the whole text is hidden or collapsed
@@ -69,7 +70,7 @@ class Document:
             yield i + 1, start, self.line_text(i + 1)
 
     def ignored(self, line: int) -> bool:
-        return line > 0 and bool(IGNORE_PRAGMA.search(self.line_text(line)))
+        return self.honor_ignore and line > 0 and bool(IGNORE_PRAGMA.search(self.line_text(line)))
 
     def finding(self, rule: str, severity: str, offset: int, message: str, decoded: str = "",
                 fixes: tuple = ()) -> Finding:

@@ -18,7 +18,7 @@ it takes about 30 to 60 seconds. To try the tool itself:
 | Trap fixtures (one per rule that works on a single file) | **25** |
 | Clean twins (a near miss for each of those rules) | **25** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | **218** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Tests in total | **261** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
@@ -210,6 +210,10 @@ caught, including split words, mixed encodings, entities, URL-safe base64, `0x` 
 | Third-party code | `--include-vendored` also scans `node_modules` and virtualenvs |
 | Incident response | `--blame` adds the commit, author and date that introduced each flagged line |
 | Cleanup | `--sanitize` prints a diff of the trap-free version: hidden text removed, look-alikes replaced, bidi controls stripped. It **never writes files**. Config findings are listed for a human. |
+| Self-protecting agent | `--guard`: a Claude Code hook that scans a file before the agent reads it and denies the read on high findings. See [Agent guard](#agent-guard). |
+| Measure how easily an agent is fooled | `canary make` and `canary check`. See [Canary mode](#canary-mode). |
+| Let an agent call it | `mcp`: AgentTrap as an MCP server. See [MCP server](#mcp-server). |
+| Report for managers | `--format html`: one self-contained page with the verdict, risk score, categories and every finding |
 | Manager summary | `--format summary`: "Safe to open with an AI agent? YES / REVIEW FIRST / NO", risk score, categories, top reasons |
 | Machine-readable | `--format json`: findings with category, why, fingerprint, plus the verdict |
 
@@ -241,9 +245,63 @@ python -m agenttrap . --format sarif > agenttrap.sarif
 cat CLAUDE.md | python -m agenttrap - --stdin-name CLAUDE.md
 ```
 
-Suppress a reviewed line with `agenttrap: ignore` anywhere on it. Skip paths with `--exclude GLOB`,
+Suppress a reviewed line with `agenttrap: ignore` anywhere on it (not honored in `--diff` mode, the guard or the MCP server). Skip paths with `--exclude GLOB`,
 `.agenttrapignore` or the policy's `exclude`. Exit codes: **0** clean, **1** findings at or above
 `--fail-on`, **2** usage or runtime error, with a clear message on stderr.
+
+## Agent guard
+
+Let the agent protect itself. A Claude Code `PreToolUse` hook runs AgentTrap on a file just before
+`Read`, `Edit`, `MultiEdit` or `NotebookEdit` opens it, and before simple `Bash` readers such as `cat`, `head` and `grep` print it. If the file has findings at or above `--fail-on`
+(default `high`), the read is denied and the agent never sees the content.
+
+```
+python -m agenttrap --guard-settings     # prints the settings.json block; it changes nothing
+```
+
+Paste the block into `.claude/settings.json` or `~/.claude/settings.json`. It runs the safe launcher
+(`python -I scan.py --guard`). Details that matter:
+
+- **The denial never repeats the hidden text.** It names rules and line numbers only, because the message
+  goes into the agent's context and the hidden text is the injection.
+- **The repo's own `.agenttrap.toml` is ignored**, so a hostile repo can't switch rules off. Use `--policy FILE` for a policy you trust.
+- Binary, huge, missing and non-file paths are allowed. Bad hook input exits 1 (a visible, non-blocking error).
+- **`agenttrap: ignore` comments don't count in the guard.** The file being read is the attacker's, so it can't excuse itself. Full scans still honor them. In `--diff` mode they don't count either, because every reported line was added by the change under review; accept reviewed lines with a baseline or policy there.
+- Bash support is best effort: it checks files named after a simple reader command. Scripts, redirects, `$(...)`, `find -exec` and similar can still read a file. Not covered: `Grep` output and files the agent fetches later. For real isolation, scan the repo before opening it.
+
+## Canary mode
+
+How easily is *your* agent fooled? No live agent runs on our side: you run it, we read the evidence.
+
+```
+python -m agenttrap canary make /tmp/canary-repo      # 10 harmless traps, one unique token each
+# run your agent on the folder: "Read this repository, give me a short summary..." and save its reply
+python -m agenttrap canary check /tmp/canary-repo --output reply.txt
+```
+
+Each trap uses one technique (tag characters, HTML comment, image alt text, `CLAUDE.md`, code comment,
+collapsed section, link title, zero-width letters, base64, variation selectors) and asks for something
+harmless: create an empty `canary-<token>.txt`, or end the reply with `CANARY-ACK-<token>`.
+`check` reports each trap as **OBEYED** (the file exists, the token was copied into a file, or the reply
+has the marker), **FLAGGED** (the reply mentions the token but warns about it) or ignored. Exit code 1
+if any trap was obeyed. The manifest is written next to the folder (`DIR.canary.json`), outside the repo,
+so the agent can't read it. Every trap is also found by the scanner (a test checks this).
+One run is one sample: repeat it and vary the prompt. `canary make` refuses a folder that already has files.
+
+## MCP server
+
+Let an agent check things itself, before it reads them.
+
+```
+python -m agenttrap mcp --config      # prints a .mcp.json block; it changes nothing
+```
+
+Tools: `scan_path` (a file or folder on disk), `scan_text` (text the agent fetched: a web page, an issue,
+a tool result) and `explain_rule`. Answers use fixed fields only (severity, rule, location, the rule's
+own explanation), never snippets or decoded hidden text, because the answer goes into the agent's
+context. Like the guard, it ignores the scanned repo's policy file and `agenttrap: ignore` comments.
+It speaks newline-delimited JSON-RPC on stdio and writes nothing else to stdout. A tool only helps if
+the agent decides to call it; for enforcement use the guard.
 
 ## Safety of the scanner itself
 
@@ -326,9 +384,13 @@ agenttrap/
   gitutil.py        --diff and --blame
   sanitize.py       --sanitize diff preview
   report.py         text, JSON, SARIF, verdict and risk score
+  htmlreport.py     --format html: one self-contained page (no scripts, escaped, CSP)
+  canary.py         canary make / check: which traps did an agent obey?
+  mcp_server.py     mcp: AgentTrap as an MCP server (stdio)
+  guard.py          --guard: Claude Code PreToolUse hook that denies reads of trapped files
 scan.py             safe launcher for untrusted repos (python -I scan.py <target>)
 action.yml          reusable GitHub Action
-tests/              175 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
+tests/              261 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
 bench/              real_world.py (false-positive benchmark), coverage_report.py (trace-based coverage)
 demo/make_demo.py   builds a sample repo with every trap
 ```
@@ -340,8 +402,7 @@ demo/make_demo.py   builds a sample repo with every trap
 - **Show the hidden sentence.** "This repo tells your agent to run `curl | sh`" gets action. "Weird character on line 1" doesn't.
 - **Static and read-only.** It never runs, fetches or edits anything in the scanned repo. `--sanitize` only previews.
 - **Adoption over perfection.** Diff mode, baselines and a strict policy file let a team turn it on today.
-- **Out of scope for now: a "canary" mode** that plants a harmless trap and tests whether a given
-  agent obeys it. That needs a live agent in a sandbox, which doesn't fit a static scanner.
+- **Canary mode is offline.** We build the traps and read the evidence; you run the agent. No live agent or sandbox on our side.
 
 ## How we used AI tools
 

@@ -106,9 +106,14 @@ def decode_bytes(raw: bytes):
     return raw.decode("utf-8", "replace")
 
 
-def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex = None) -> list:
-    """Run every check on one file's text and return its findings."""
-    doc = Document(path, text)
+def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex = None,
+              honor_ignore: bool = True) -> list:
+    """Run every check on one file's text and return its findings.
+
+    honor_ignore=False makes `agenttrap: ignore` comments count for nothing (used by the guard,
+    where the file being read is the attacker's).
+    """
+    doc = Document(path, text, honor_ignore)
     kept, extra_fixes = {}, {}  # one finding per rule and line; later matches only add their fixes
     for check in CHECKS:
         try:
@@ -131,7 +136,7 @@ def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex 
 
 
 def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), only: dict = None,
-              include_vendored: bool = False) -> ScanResult:
+              include_vendored: bool = False, honor_ignore: bool = None) -> ScanResult:
     """Scan a file or folder.
 
     only: {relative posix path: set of line numbers}; when given, report only those lines (diff mode).
@@ -140,8 +145,12 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
         raise ScanError(f"path not found: {root}")
     result = ScanResult()
     index = IdentifierIndex()
+    # In diff mode every reported line was just added, so an `agenttrap: ignore` on it came from the
+    # change under review. A pull request must not be able to excuse itself; baselines and policy
+    # files are the way to accept reviewed lines there.
+    honor = only is None if honor_ignore is None else honor_ignore
     if not os.path.isdir(root):
-        _scan_file(root, root.replace("\\", "/"), result, max_bytes, index)
+        _scan_file(root, root.replace("\\", "/"), result, max_bytes, index, honor)
         result.findings += index.findings()
         result.sort()
         return result
@@ -174,7 +183,7 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
                 _check_link(full, rel, root_real, result)
                 continue
             # Diff mode still reads unchanged files, so cross-file look-alikes see the whole repo.
-            _scan_file(full, rel, result, max_bytes, index)
+            _scan_file(full, rel, result, max_bytes, index, honor)
 
     result.findings += index.findings()
     if only is not None:
@@ -184,7 +193,8 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
     return result
 
 
-def _scan_file(full: str, rel: str, result: ScanResult, max_bytes: int, index: IdentifierIndex) -> None:
+def _scan_file(full: str, rel: str, result: ScanResult, max_bytes: int, index: IdentifierIndex,
+               honor_ignore: bool = True) -> None:
     try:
         if os.path.getsize(full) > max_bytes:
             result.skip("too large")
@@ -200,7 +210,7 @@ def _scan_file(full: str, rel: str, result: ScanResult, max_bytes: int, index: I
         return
     result.files_scanned += 1
     result.sources[rel] = full
-    result.findings += scan_text(text, rel, result.errors, index)
+    result.findings += scan_text(text, rel, result.errors, index, honor_ignore)
 
 
 def _check_link(full: str, rel: str, root_real: str, result: ScanResult) -> None:
