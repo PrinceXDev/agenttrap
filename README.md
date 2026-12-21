@@ -7,6 +7,7 @@
 ### Find the traps hidden for AI coding agents, before you point one at a repo.
 
 [![CI](https://github.com/PrinceXDev/agenttrap/actions/workflows/ci.yml/badge.svg)](https://github.com/PrinceXDev/agenttrap/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/agenttrap-scanner?label=PyPI&color=3775A9&logo=pypi&logoColor=white)](https://pypi.org/project/agenttrap-scanner/)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-2ea44f)
 ![Detection rules: 27](https://img.shields.io/badge/detection%20rules-27-d73a49)
@@ -14,6 +15,7 @@
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 
 [**Quick start**](#-quick-start) ·
+[**Watch the video**](https://www.youtube.com/watch?v=nDCnFtD3X0Y) ·
 [**Live demo**](#-see-it-in-action) ·
 [**How it works**](#-how-it-works-decode-then-judge-by-context) ·
 [**Detection rules**](#what-it-finds) ·
@@ -34,6 +36,14 @@
 ## 🎬 See it in action
 
 <p align="center">
+  <a href="https://www.youtube.com/watch?v=nDCnFtD3X0Y">
+    <img src="https://img.youtube.com/vi/nDCnFtD3X0Y/hqdefault.jpg" alt="Watch the 3-minute AgentTrap video on YouTube" width="560">
+  </a>
+</p>
+
+<p align="center"><sub>▶ <a href="https://www.youtube.com/watch?v=nDCnFtD3X0Y">Watch the 3-minute overview on YouTube</a> (computer-generated narration).</sub></p>
+
+<p align="center">
   <img src="docs/media/terminal-scan.svg" alt="Animated terminal: AgentTrap scanning a trapped repository and printing high severity findings" width="860">
 </p>
 
@@ -41,9 +51,21 @@
 
 ## 🚀 Quick start
 
-Pick the tab that matches what you want to do. Each one is a few lines and needs nothing installed.
+Pick the tab that matches what you want to do. Each one is a few lines. You can install from PyPI, or run straight from a clone with nothing installed.
 
 <details open>
+<summary><b>📦 Install from PyPI</b></summary>
+
+```shell
+pip install agenttrap-scanner
+agenttrap . --reveal                             # scan the current folder and show what the agent sees
+```
+
+The package is [`agenttrap-scanner`](https://pypi.org/project/agenttrap-scanner/) on PyPI. The command it installs is `agenttrap`, and `python -m agenttrap` works too.
+
+</details>
+
+<details>
 <summary><b>🔍 Scan a repo</b></summary>
 
 ```shell
@@ -195,7 +217,7 @@ Linters and secret scanners don't look for these. AgentTrap does, in one pass, s
 
 ## Reading the output
 
-Needs Python 3.9 or newer (3.11+ for policy files). No dependencies, nothing to install.
+Needs Python 3.9 or newer (3.11+ for policy files). No dependencies. Install with `pip install agenttrap-scanner`, or run it from a clone.
 
 ```
 python demo/make_demo.py                         # builds demo/trapped-repo with one of every trap
