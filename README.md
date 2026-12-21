@@ -112,6 +112,10 @@ low 1). They're weighted by category (execution and exfiltration ×1.2, concealm
 location (a file agents obey ×1.5) and by a decoded hidden payload (×1.2). The total goes through
 a saturating curve, so two high findings already score about 75.
 
+## Verified Scan Mode
+
+Run `python -m agenttrap verified /path/to/repo --ref HEAD` to produce a JSON receipt. It records the commit, scanner version, tracked paths, Git object IDs, scan status and findings. The scanner reads committed blobs directly and ignores working-tree changes and repository suppression settings. Use the same scanner version and commit to reproduce the report. Binary files, symlinks, submodules, files over 5 MiB and detector errors make coverage incomplete. Exit 2 means incomplete coverage or a Git error, 1 means complete coverage with high findings, and 0 means complete coverage without high findings. The receipt documents static analysis coverage.
+
 ## What it finds
 
 | Rule | Catches |
