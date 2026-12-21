@@ -100,6 +100,12 @@ RULES = {
     "mcp-secret": Rule(
         "exposure", "An MCP server config contains a credential in plain text",
         "Anyone who can read the repo can use this credential."),
+    "ci-agent-injection": Rule(
+        "execution", "A CI workflow runs an AI agent on text that outsiders write (issues, comments, PR titles)",
+        "Anyone can open an issue and put instructions in it; the agent then acts with the workflow's write access and secrets."),
+    "autorun-config": Rule(
+        "execution", "A file that tools run on their own (dev container, .envrc, .pth) downloads or evaluates code",
+        "It runs when you open the container, enter the folder or start Python, before you have read it."),
 }
 
 

@@ -4,7 +4,7 @@ import fnmatch
 import os
 from dataclasses import dataclass, field, replace
 
-from . import config_rules, encoded, prompt_rules, unicode_rules
+from . import autorun_rules, config_rules, embedded, encoded, prompt_rules, unicode_rules, workflow_rules
 from .document import Document
 from .model import RANK, Finding
 from .normalize import skeleton
@@ -13,7 +13,10 @@ ALWAYS_SKIPPED = frozenset(".git .hg .svn __pycache__ .tox .mypy_cache .pytest_c
 # Third-party code. Skipped by default for speed; --include-vendored scans it, because
 # attackers plant traps in dependencies too.
 VENDORED = frozenset("node_modules .venv venv".split())
-CHECKS = (unicode_rules.check, prompt_rules.check, encoded.check, config_rules.check)
+# embedded runs first so a finding inside a hidden notebook cell keeps its higher severity.
+CHECKS = (embedded.check, unicode_rules.check, prompt_rules.check, encoded.check, config_rules.check,
+          workflow_rules.check, autorun_rules.check)
+_EXPLAINED_BY_CONFIG = config_rules.RULE_IDS | workflow_rules.RULE_IDS | autorun_rules.RULE_IDS
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 IGNORE_FILE = ".agenttrapignore"
 
@@ -123,7 +126,7 @@ def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex 
     findings = [replace(f, fixes=f.fixes + tuple(extra_fixes[k])) if k in extra_fixes else f
                 for k, f in kept.items()]
     # A config rule already explains its line precisely; a generic phrase match there is noise.
-    config_lines = {f.line for f in findings if f.rule in config_rules.RULE_IDS}
+    config_lines = {f.line for f in findings if f.rule in _EXPLAINED_BY_CONFIG | {'install-script'}}
     return [f for f in findings if not (f.rule in prompt_rules.RULE_IDS and f.line in config_lines)]
 
 
