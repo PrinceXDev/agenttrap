@@ -9,6 +9,8 @@ from . import __version__
 from .baseline import filter_new, load_baseline, write_baseline
 from .explain import explain, list_rules
 from .gitutil import blame, git_changed_lines, parse_unified_diff
+from .guard import run_guard, settings_snippet
+from .htmlreport import render_html
 from .model import RANK, SEVERITIES
 from .policy import Policy, find_policy, load_policy
 from .report import render_json, render_sarif, render_text, render_verdict
@@ -27,8 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("paths", nargs="*", default=["."], help="files or folders to scan; '-' reads stdin (default: .)")
     out = p.add_argument_group("output")
-    out.add_argument("--format", choices=("text", "json", "sarif", "summary"), default="text",
-                     help="text (default), json, sarif, or summary (the safe-to-open verdict only)")
+    out.add_argument("--format", choices=("text", "json", "sarif", "summary", "html"), default="text",
+                     help="text (default), json, sarif, html (one self-contained page), or summary (the verdict only)")
     out.add_argument("--reveal", action="store_true",
                      help="show what the agent sees: decode hidden runs inline and print hidden text in full")
     out.add_argument("--sanitize", action="store_true",
@@ -56,6 +58,12 @@ def build_parser() -> argparse.ArgumentParser:
     info = p.add_argument_group("rule help")
     info.add_argument("--list-rules", action="store_true", help="list every rule by category and exit")
     info.add_argument("--explain", metavar="RULE", help="explain one rule (what, why, severity, example, fix) and exit")
+    guard = p.add_argument_group("agent guard (Claude Code hook)")
+    guard.add_argument("--guard", action="store_true",
+                       help="run as a PreToolUse hook: read the tool call from stdin and deny reads of files with "
+                            "traps at or above --fail-on. Ignores the repo's own policy file; use --policy FILE")
+    guard.add_argument("--guard-settings", action="store_true",
+                       help="print the settings.json block that installs the guard, then exit (changes nothing)")
     p.add_argument("--version", action="version", version=f"agenttrap {__version__}")
     return p
 
@@ -155,8 +163,21 @@ def main(argv=None) -> int:
             print(f"agenttrap: error: {exc}", file=sys.stderr)
             return EXIT_ERROR
         return EXIT_OK
+    if args.guard_settings:
+        sys.stdout.write(settings_snippet(args.fail_on or "high"))
+        return EXIT_OK
+    if args.guard:
+        try:
+            fail_on = args.fail_on or "high"
+            policy = load_policy(args.policy) if args.policy else None
+            code, out, err = run_guard(sys.stdin.buffer.read(), fail_on, policy)
+        except ScanError as exc:
+            code, out, err = 1, "", f"agenttrap guard: {exc}\n"
+        sys.stdout.write(out)
+        sys.stderr.write(err)
+        return code
     try:
-        if args.sanitize and args.format in ("sarif", "summary"):
+        if args.sanitize and args.format in ("sarif", "summary", "html"):
             raise ScanError("--sanitize works with --format text or json")
         policy = _settings(args)
         result = run(args, policy)
@@ -177,6 +198,8 @@ def main(argv=None) -> int:
         sys.stdout.write(render_json(result, shown, extra))
     elif args.format == "sarif":
         sys.stdout.write(render_sarif(result, shown))
+    elif args.format == "html":
+        sys.stdout.write(render_html(result, shown))
     elif args.format == "summary":
         sys.stdout.write(render_verdict(result.findings, color))
     else:

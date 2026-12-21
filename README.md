@@ -18,7 +18,7 @@ it takes about 30 to 60 seconds. To try the tool itself:
 | Trap fixtures (one per rule that works on a single file) | **25** |
 | Clean twins (a near miss for each of those rules) | **25** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | **218** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Tests in total | **236** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
@@ -210,6 +210,8 @@ caught, including split words, mixed encodings, entities, URL-safe base64, `0x` 
 | Third-party code | `--include-vendored` also scans `node_modules` and virtualenvs |
 | Incident response | `--blame` adds the commit, author and date that introduced each flagged line |
 | Cleanup | `--sanitize` prints a diff of the trap-free version: hidden text removed, look-alikes replaced, bidi controls stripped. It **never writes files**. Config findings are listed for a human. |
+| Self-protecting agent | `--guard`: a Claude Code hook that scans a file before the agent reads it and denies the read on high findings. See [Agent guard](#agent-guard). |
+| Report for managers | `--format html`: one self-contained page with the verdict, risk score, categories and every finding |
 | Manager summary | `--format summary`: "Safe to open with an AI agent? YES / REVIEW FIRST / NO", risk score, categories, top reasons |
 | Machine-readable | `--format json`: findings with category, why, fingerprint, plus the verdict |
 
@@ -244,6 +246,25 @@ cat CLAUDE.md | python -m agenttrap - --stdin-name CLAUDE.md
 Suppress a reviewed line with `agenttrap: ignore` anywhere on it. Skip paths with `--exclude GLOB`,
 `.agenttrapignore` or the policy's `exclude`. Exit codes: **0** clean, **1** findings at or above
 `--fail-on`, **2** usage or runtime error, with a clear message on stderr.
+
+## Agent guard
+
+Let the agent protect itself. A Claude Code `PreToolUse` hook runs AgentTrap on a file just before
+`Read`, `Edit`, `MultiEdit` or `NotebookEdit` opens it. If the file has findings at or above `--fail-on`
+(default `high`), the read is denied and the agent never sees the content.
+
+```
+python -m agenttrap --guard-settings     # prints the settings.json block; it changes nothing
+```
+
+Paste the block into `.claude/settings.json` or `~/.claude/settings.json`. It runs the safe launcher
+(`python -I scan.py --guard`). Details that matter:
+
+- **The denial never repeats the hidden text.** It names rules and line numbers only, because the message
+  goes into the agent's context and the hidden text is the injection.
+- **The repo's own `.agenttrap.toml` is ignored**, so a hostile repo can't switch rules off. Use `--policy FILE` for a policy you trust.
+- Binary, huge, missing and non-file paths are allowed. Bad hook input exits 1 (a visible, non-blocking error).
+- Not covered: reads through `Bash` (`cat file`), `Grep` output and files the agent fetches later. The hook guards the file tools only.
 
 ## Safety of the scanner itself
 
@@ -326,9 +347,11 @@ agenttrap/
   gitutil.py        --diff and --blame
   sanitize.py       --sanitize diff preview
   report.py         text, JSON, SARIF, verdict and risk score
+  htmlreport.py     --format html: one self-contained page (no scripts, escaped, CSP)
+  guard.py          --guard: Claude Code PreToolUse hook that denies reads of trapped files
 scan.py             safe launcher for untrusted repos (python -I scan.py <target>)
 action.yml          reusable GitHub Action
-tests/              175 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
+tests/              236 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
 bench/              real_world.py (false-positive benchmark), coverage_report.py (trace-based coverage)
 demo/make_demo.py   builds a sample repo with every trap
 ```
