@@ -1,0 +1,24 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.9", "3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest -v
+      - run: python demo/make_demo.py
+      # The demo must be caught: exit code 1 means findings at or above "high".
+      - run: python -I scan.py demo/trapped-repo --format summary || test $? -eq 1
+        shell: bash
+      # Dogfood: our own repo must stay clean (.agenttrapignore lists the folders that hold traps on purpose).
+      - run: python -m agenttrap . --fail-on medium

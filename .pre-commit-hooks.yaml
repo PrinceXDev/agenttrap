@@ -1,0 +1,6 @@
+- id: agenttrap
+  name: AgentTrap
+  description: Block commits that hide instructions or invisible text for AI coding agents
+  entry: agenttrap
+  language: python
+  types: [text]

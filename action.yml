@@ -1,0 +1,45 @@
+name: AgentTrap
+description: Fail a pull request that hides instructions, invisible text or auto-running configs for AI coding agents.
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: Folder to scan.
+    default: "."
+  fail-on:
+    description: Fail the check on findings at or above this severity (low, medium, high, never).
+    default: high
+  diff-base:
+    description: Only report lines changed since this ref. Defaults to the pull request's base branch.
+    default: ""
+  sarif:
+    description: Also write agenttrap.sarif for GitHub code scanning (true or false).
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Scan
+      shell: bash
+      env:
+        # Passed through env, never pasted into the script, so input values cannot inject shell code.
+        AT_PATH: ${{ inputs.path }}
+        AT_FAIL_ON: ${{ inputs.fail-on }}
+        AT_BASE: ${{ inputs.diff-base || (github.base_ref && format('origin/{0}', github.base_ref)) || '' }}
+        AT_SARIF: ${{ inputs.sarif }}
+      run: |
+        args=("$AT_PATH" --fail-on "$AT_FAIL_ON")
+        if [ -n "$AT_BASE" ]; then
+          git fetch --no-tags --depth=1 origin "${AT_BASE#origin/}" || true
+          args+=(--diff "$AT_BASE")
+        fi
+        if [ "$AT_SARIF" = "true" ]; then
+          python -I "$GITHUB_ACTION_PATH/scan.py" "${args[@]}" --format sarif --fail-on never > agenttrap.sarif || true
+        fi
+        # -I (isolated mode) keeps the scanned repo off Python's import path: see scan.py.
+        python -I "$GITHUB_ACTION_PATH/scan.py" "${args[@]}"

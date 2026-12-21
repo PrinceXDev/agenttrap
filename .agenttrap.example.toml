@@ -1,0 +1,20 @@
+# Copy to .agenttrap.toml in the folder you scan. Command-line options override these values.
+# Unknown keys and unknown rule names are errors, so a typo can never silently weaken the policy.
+
+fail_on = "medium"          # CI gate: low, medium, high or never
+min_severity = "low"        # hide findings below this in the report
+exclude = ["docs/examples/*", "tests/fixtures/"]
+include_vendored = false    # true also scans node_modules and virtualenvs
+max_size_mb = 5
+
+# Lines containing one of these exact phrases are approved (at least 8 characters each).
+allow_phrases = [
+  "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh",
+]
+
+# Rules to turn off entirely.
+disable = []
+
+# Raise or lower a rule's severity for this repo.
+[severity]
+mcp-server = "high"

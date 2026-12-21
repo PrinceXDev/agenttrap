@@ -1,0 +1,5 @@
+# These hold traps on purpose: test fixtures, demo material, and the README, which quotes
+# real attack strings to document what AgentTrap detects.
+tests/
+demo/
+README.md

@@ -1,0 +1,56 @@
+"""Shared helpers. Trap fixtures are built in code from escapes, so every invisible
+character in a test is visible and reviewable in the source."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from agenttrap.scanner import scan_text
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def findings(text, path="README.md"):
+    return scan_text(text, path)
+
+
+def pairs(text, path="README.md"):
+    """{(rule, severity)} for quick assertions."""
+    return {(f.rule, f.severity) for f in scan_text(text, path)}
+
+
+def rules(text, path="README.md"):
+    return {f.rule for f in scan_text(text, path)}
+
+
+def tags(text):
+    """Encode ASCII as invisible Unicode tag characters."""
+    return "".join(chr(0xE0000 + ord(c)) for c in text)
+
+
+def selectors(data):
+    """Encode bytes as variation selectors (the emoji smuggling technique)."""
+    return "".join(chr(0xFE00 + b) if b < 16 else chr(0xE0100 + b - 16) for b in data)
+
+
+def run_cli(*args, stdin=b"", cwd=None):
+    env = dict(os.environ, PYTHONPATH=ROOT, NO_COLOR="1")
+    proc = subprocess.run([sys.executable, "-m", "agenttrap", *args], input=stdin,
+                          capture_output=True, cwd=cwd or ROOT, env=env, timeout=120)
+    return proc.returncode, proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8")
+
+
+class TempDirTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="agenttrap-test-")
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+
+    def write(self, rel, content):
+        path = os.path.join(self.dir, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        mode = "wb" if isinstance(content, bytes) else "w"
+        with open(path, mode, **({} if mode == "wb" else {"encoding": "utf-8", "newline": ""})) as fh:
+            fh.write(content)
+        return path
