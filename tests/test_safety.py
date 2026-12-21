@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 from agenttrap.scanner import scan_path, scan_text
-from tests.helpers import ROOT, TempDirTest, run_cli
+from tests.helpers import ROOT, TIME_LIMIT, TempDirTest, run_cli
 
 MARKER = "PWNED"
 # Every planted payload below would create MARKER in the scanned folder if anything ran it.
@@ -125,7 +125,7 @@ class HostileInputTest(TempDirTest):
             with self.subTest(case=name):
                 start = time.monotonic()
                 scan_text(text, "x.md")
-                self.assertLess(time.monotonic() - start, 10, name)
+                self.assertLess(time.monotonic() - start, TIME_LIMIT, name)
 
 
 if __name__ == "__main__":

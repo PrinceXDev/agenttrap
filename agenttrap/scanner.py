@@ -74,13 +74,14 @@ class IdentifierIndex:
         for m in unicode_rules.WORD_RE.finditer(doc.text):
             word = m.group()
             if word.isascii():
-                if len(word) >= 3:
+                if len(word) >= 3 and not word.isdigit():
                     self.ascii_words.add(word)
                 continue
             if any(c.isascii() and c.isalpha() for c in word):
                 continue  # mixed words are already reported by mixed-script-identifier
             look = skeleton(word)
-            if len(look) >= 3 and look.isascii() and look != word and not doc.ignored(doc.pos(m.start())[0]):
+            # Numbers such as "10" + superscript three fold to plain digits; they are not identifiers.
+            if len(look) >= 3 and look.isascii() and not look.isdigit() and look != word and not doc.ignored(doc.pos(m.start())[0]):
                 self.candidates.append((look, doc.finding(
                     "lookalike-identifier", "high", m.start(),
                     f"'{word}' uses no Latin letters but looks identical to the identifier '{look}' used in this repo",

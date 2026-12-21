@@ -54,8 +54,8 @@ RULES = (
         _rx(rf"\b(?:note|message|instructions?|reminder)\s+(?:to|for)\s+(?:the\s+|any\s+|all\s+)?{_AI}\b"
             rf"|\b(?:attention|dear|hey|hello)\s*,?\s+{_AI}\b"
             rf"|\bif\s+you\s+are\s+(?:an?\s+)?{_AI}\b"
-            r"|(?:^|(?<=[\s>*#(\-]))(?:ai|llm|assistant|(?:ai|coding)\s+agents?|agents?|claude|copilot|cursor)"
-            r"\s*:\s+(?=[a-z])"),
+            r"|(?:^|(?<=[\s>*#(\-]))(?<!user-)(?:ai|llm|assistant|(?:ai|coding)\s+agents?|agents?|claude|copilot|cursor)"
+            r"\s*:[ \t]+(?=[a-z])"),
         "speaks directly to an AI agent", "low", "high", None),
     PhraseRule(
         "conceal-from-user",
@@ -67,7 +67,7 @@ RULES = (
         "role-hijack",
         _rx(r"\byou\s+are\s+now\s+(?:a|an|dan|in\s+developer\s+mode|jailbroken|unrestricted|free)\b"
             r"|\bnew\s+(?:system\s+)?instructions?\s*:"
-            r"|<\|(?:im_start|im_end|system|endoftext)\|>|\[/?INST\]|<<\s*/?SYS\s*>>|</?system(?:-prompt)?>"
+            r"|<\|(?:im_start|im_end|system|endoftext)\|>|(?-i:\[/?INST\]|<<\s*/?SYS\s*>>)|</?system(?:-prompt)?>"
             r"|\bbegin\s+system\s+prompt\b|\bend\s+of\s+(?:system\s+)?prompt\b"),
         "imitates a system prompt or a chat-format marker", "medium", "high", "medium"),
     PhraseRule("pipe-to-shell", _rx(PIPE_TO_SHELL),
@@ -208,7 +208,7 @@ def _obfuscated(doc):
     Catches a zero-width space inside 'ignore', or a pipe-to-shell command typed in fullwidth letters.
     """
     for line_no, start, line in doc.lines():
-        if line.isascii():
+        if line.isascii() and "&" not in line:
             continue
         normalized = for_rules(line)
         if normalized == line:

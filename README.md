@@ -156,6 +156,42 @@ meaning nothing at medium or above:
 - **Normal docs:** a curl install line in a README or an "Install" `<details>` block (low),
   `.env.example`, ordinary base64, hashes, data-URI images, `%20` in URLs, `<!-- TODO -->` comments.
 
+## Evidence
+
+Numbers you can re-run. Standard library only, no setup.
+
+**Real-world false positives** (`python bench/real_world.py`). It scans the Python standard
+library and the installed packages on the machine: **2,809 files**, all trusted code.
+
+| | First run | Now |
+|---|---|---|
+| High findings | 40 | **29, all true hits** (see below) |
+| Medium findings | 8 | 7 (mojibake in codec test data) |
+| Low findings | 39 | 14 |
+| False-positive high findings | 7 | **0** |
+
+The first run also scanned pip twice, which inflated its counts by 4 high findings. It found three real false positives, now fixed and pinned by tests: `×10³` (a unit, not a name) matched the number 103 elsewhere in the repo; a Python
+list called `[inst]` matched the `[INST]` chat marker (now case-sensitive); `User-agent:` headers and
+`class AI:` read as "speaks to an AI agent". The 29 remaining highs are true hits on deliberate
+Unicode: CPython's own tests of fullwidth and math-letter identifiers, a language-reference page
+that explains identifier folding, and one stray zero-width space in a pip comment. Each is
+listed with its reason in `bench/real_world.py`. The run fails if any high finding is unexplained.
+
+**Fuzz and property tests** (`tests/test_fuzz.py`, seeded `random`, 300 mixed Unicode/trap texts per property):
+random text never crashes the scanner or triggers an internal error; results repeat exactly;
+sanitizing twice changes nothing; a sanitized file rescans with no fixable finding left; and
+a trap is found wherever it sits in noise. Fuzzing found that one sanitize pass can expose
+another trap (removing hidden characters joins text into a phrase or a base64 blob), so
+`--sanitize` now re-scans until nothing fixable is left.
+
+**Evasion table** (`tests/test_evasion.py`): 46 known disguises of one instruction, each proven
+caught, including split words, mixed encodings, entities, URL-safe base64, `0x` hex and nesting.
+11 tricks we do **not** catch run as expected failures, so this table and "Known limits" cannot drift apart.
+
+**Coverage** (`python bench/coverage_report.py`, standard library `trace`): **93.8% of
+1,521 executable lines**, 175 tests. Gaps are symlink handling that needs privileges on Windows
+(covered on Linux CI), the `python -m` entry stub, and a few error branches.
+
 ## Using it at a company
 
 | Need | Feature |
@@ -247,6 +283,9 @@ Honest scope, so you know what a clean result does **not** mean:
 - **Other languages.** Injection phrases written in, say, Spanish or Chinese aren't matched.
 - **Content outside text files:** images (text in screenshots), PDFs, archives, binaries, and
   anything a repo fetches at runtime.
+- **Ciphers and rewordings of the same text:** ROT13, reversed text, base32, leetspeak, letters
+  separated by dots or hyphens, and an instruction built by joining strings in code. All are
+  expected-failure tests in `tests/test_evasion.py`.
 - **Rendering tricks beyond the listed ones**, for example CSS classes defined in a separate
   stylesheet, or SVG text.
 - **Whole-script look-alikes with no twin.** A Cyrillic-only name is flagged only when it matches
@@ -274,7 +313,8 @@ agenttrap/
   report.py         text, JSON, SARIF, verdict and risk score
 scan.py             safe launcher for untrusted repos (python -I scan.py <target>)
 action.yml          reusable GitHub Action
-tests/              147 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI
+tests/              175 tests: fixtures, clean twins, benign corpus, decoding, safety, CLI, fuzz, evasion
+bench/              real_world.py (false-positive benchmark), coverage_report.py (trace-based coverage)
 demo/make_demo.py   builds a sample repo with every trap
 ```
 

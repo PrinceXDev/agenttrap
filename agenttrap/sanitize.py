@@ -19,6 +19,26 @@ def apply_fixes(text: str, fixes) -> str:
     return "".join(out)
 
 
+MAX_PASSES = 10
+
+
+def settle(text: str, path: str) -> str:
+    """Re-scan and re-apply fixes until nothing fixable is left.
+
+    One pass can expose more: removing hidden characters may join text into a phrase,
+    a base64 blob or a look-alike word that was not visible to the rules before.
+    """
+    from .scanner import scan_text  # late import: scanner does not depend on this module
+
+    for _ in range(MAX_PASSES):
+        fixes = [x for f in scan_text(text, path) for x in f.fixes]
+        fixed = apply_fixes(text, fixes)
+        if fixed == text:
+            break
+        text = fixed
+    return text
+
+
 def preview(result, findings: list) -> str:
     by_path, manual = {}, []
     for f in findings:
@@ -33,7 +53,7 @@ def preview(result, findings: list) -> str:
         if before is None:
             out.append(f"  {visible(path)}: could not re-read the file")
             continue
-        after = apply_fixes(before, by_path[path])
+        after = settle(apply_fixes(before, by_path[path]), path)
         diff = difflib.unified_diff(before.splitlines(), after.splitlines(),
                                     f"a/{path}", f"b/{path}", n=1, lineterm="")
         # Show invisible characters as [U+XXXX] tokens, or removed and kept lines would look the same.
