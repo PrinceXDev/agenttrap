@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from . import __version__
 from .baseline import filter_new, load_baseline, write_baseline
+from .explain import explain, list_rules
 from .gitutil import blame, git_changed_lines, parse_unified_diff
 from .model import RANK, SEVERITIES
 from .policy import Policy, find_policy, load_policy
@@ -52,6 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument("--max-size", type=float, metavar="MB", help="skip files larger than this (default: 5)")
     scope.add_argument("--stdin-name", default="<stdin>", metavar="NAME",
                        help="file name to use for stdin, so the right rules apply (e.g. CLAUDE.md)")
+    info = p.add_argument_group("rule help")
+    info.add_argument("--list-rules", action="store_true", help="list every rule by category and exit")
+    info.add_argument("--explain", metavar="RULE", help="explain one rule (what, why, severity, example, fix) and exit")
     p.add_argument("--version", action="version", version=f"agenttrap {__version__}")
     return p
 
@@ -143,6 +147,14 @@ def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+    if args.list_rules or args.explain:
+        try:
+            fmt = "json" if args.format == "json" else "text"
+            sys.stdout.write(explain(args.explain, fmt) if args.explain else list_rules(fmt))
+        except ScanError as exc:
+            print(f"agenttrap: error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        return EXIT_OK
     try:
         if args.sanitize and args.format in ("sarif", "summary"):
             raise ScanError("--sanitize works with --format text or json")

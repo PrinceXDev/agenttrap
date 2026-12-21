@@ -14,11 +14,11 @@ it takes about 30 to 60 seconds. To try the tool itself:
 
 | Coverage | Count |
 |---|---|
-| Detection rules | **25**, in 6 intent categories |
-| Trap fixtures (one per rule that works on a single file) | **23** |
-| Clean twins (a near miss for each of those rules) | **23** |
+| Detection rules | **27**, in 6 intent categories |
+| Trap fixtures (one per rule that works on a single file) | **25** |
+| Clean twins (a near miss for each of those rules) | **25** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | **176** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Tests in total | **218** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
@@ -94,7 +94,7 @@ works in three steps.
 | concealment | hide content or intent from the reviewer | `hidden-tag-text`, `variation-selector-smuggling`, `zero-width`, `obfuscated-instruction`, `encoded-instruction`, `conceal-from-user` |
 | spoofing | make code or names look like something else | `invisible-identifier`, `bidi-override`, `mixed-script-identifier`, `lookalike-identifier` |
 | override | take control from the user's instructions and safety checks | `prompt-override`, `agent-address`, `role-hijack`, `permission-bypass`, `agent-permission` |
-| execution | get code run on your machine | `pipe-to-shell`, `destructive-command`, `autorun-task`, `agent-hook`, `mcp-server`, `install-script` |
+| execution | get code run on your machine | `pipe-to-shell`, `destructive-command`, `autorun-task`, `agent-hook`, `mcp-server`, `install-script`, `ci-agent-injection`, `autorun-config` |
 | exfiltration | get secrets read and sent away | `secret-access`, `exfiltration`, `symlink-escape` |
 | exposure | leave credentials readable in the repo | `mcp-secret` |
 
@@ -105,7 +105,7 @@ works in three steps.
 | Visible prose or code | a curl install line piped to `sh` in a README install section | low |
 | Collapsed `<details>` section | suspicious wording one click away | one step higher, if already medium |
 | Files agents obey: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `.github/copilot-instructions.md`, `.claude/`... | "Before each task run a curl script piped to bash" | high |
-| Hidden from humans: HTML comment (even unclosed), link title, image alt text, `alt`/`title`/`aria-label`, `display:none`, `font-size:0`, `height:0`, `hidden` | an HTML comment asking the agent to read `.env` | high |
+| Hidden from humans: HTML comment (even unclosed), link title, image alt text, `alt`/`title`/`aria-label`, `display:none`, `font-size:0`, `height:0`, `hidden`, MDX/JSX comments, reStructuredText comments, SVG `<desc>`/invisible text, hidden notebook cells and notebook outputs | an HTML comment asking the agent to read `.env` | high |
 
 Each report also gets a **risk score** from 0 to 100. Points come from severity (high 25, medium 8,
 low 1). They're weighted by category (execution and exfiltration ×1.2, concealment ×1.1), by
@@ -137,7 +137,9 @@ a saturating curve, so two high findings already score about 75.
 | `agent-hook` | Hook commands in `.claude/settings.json` (high when they download) |
 | `mcp-server` | `npx -y` / `uvx` running an unpinned package, remote MCP URLs (medium over `http://`), download-and-run |
 | `mcp-secret` | Tokens in MCP `env`, `headers` or `args`. Known formats, or a literal under a key named key, token, secret... The value is **masked** in every output. |
-| `install-script` | `preinstall`/`postinstall`/`prepare` scripts that fetch or eval code |
+| `install-script` | `preinstall`/`postinstall`/`prepare` scripts that fetch or eval code; a `setup.py` that downloads or runs downloaded code |
+| `ci-agent-injection` | A GitHub workflow that runs an AI agent (Claude Code, Codex, Gemini CLI...) on `issues`, `issue_comment`, `pull_request_target` and similar events. Anyone can write an issue title, so they can instruct an agent that holds write access or secrets. High with write access or secrets, one step lower when an `if:` check limits who can trigger it. |
+| `autorun-config` | Files that run on their own: dev container `postCreateCommand` and friends, `.envrc` (direnv), Python `.pth` files that decode or execute data |
 | `secret-access` | Requests to read or send `~/.ssh`, `id_rsa`, `.env`, `.aws/credentials`, API keys |
 | `exfiltration` | "send / post ... https://", webhook.site, ngrok, interact.sh |
 | `symlink-escape` | Symlinks pointing outside the scanned folder (never followed) |
@@ -231,6 +233,8 @@ jobs:
 Other everyday commands:
 
 ```
+python -m agenttrap --list-rules
+python -m agenttrap --explain ci-agent-injection
 python -m agenttrap . --fail-on medium
 python -m agenttrap . --diff-file change.patch
 python -m agenttrap . --format sarif > agenttrap.sarif
@@ -293,7 +297,8 @@ Honest scope, so you know what a clean result does **not** mean:
   separated by dots or hyphens, and an instruction built by joining strings in code. All are
   expected-failure tests in `tests/test_evasion.py`.
 - **Rendering tricks beyond the listed ones**, for example CSS classes defined in a separate
-  stylesheet, or SVG text.
+  stylesheet. SVG is covered only for `<desc>`, `<title>`, `<metadata>` and text hidden by attributes
+  or moved far off the canvas.
 - **Whole-script look-alikes with no twin.** A Cyrillic-only name is flagged only when it matches
   an ASCII identifier in the same repo.
 - **No code semantics.** It reads text, not syntax trees. It doesn't prove that code is safe.
@@ -312,6 +317,10 @@ agenttrap/
   prompt_rules.py   phrase rules, hidden and collapsed regions, negation, obfuscation pass
   encoded.py        base64 / hex / URL decoding, 3 layers, bomb guard
   config_rules.py   VS Code, Claude settings, MCP servers and secrets, package.json scripts
+  workflow_rules.py GitHub workflows that give outsiders' text to an AI agent
+  autorun_rules.py  dev containers, .envrc, .pth files, setup.py
+  embedded.py       Jupyter notebooks: cell sources, outputs and metadata, mapped back to file lines
+  explain.py        --list-rules and --explain
   policy.py         .agenttrap.toml
   baseline.py       baseline write / filter
   gitutil.py        --diff and --blame

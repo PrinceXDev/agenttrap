@@ -113,6 +113,10 @@ _HIDE_STYLE = (
     r"|opacity\s*:\s*0(?:\.0+)?(?![\d.])|color\s*:\s*(?:white|#fff(?:fff)?)\b"
     r"|(?:max-)?(?:height|width)\s*:\s*0(?:px)?(?![\d.]))"
 )
+_JSX_HIDE_STYLE = (
+    r"(?:display\s*:\s*[\"']none[\"']|visibility\s*:\s*[\"']hidden[\"']|fontSize\s*:\s*0(?![\d.])"
+    r"|opacity\s*:\s*0(?:\.0+)?(?![\d.]))"
+)
 # (label, pattern); the last capture group of each pattern is the text a reader cannot see.
 HIDDEN_REGIONS = (
     ("HTML comment", re.compile(r"<!--(.*?)(?:-->|\Z)", re.S)),  # unclosed: hides the rest of the page
@@ -121,6 +125,7 @@ HIDDEN_REGIONS = (
     ("link title", re.compile(
         r"\[[^\]\n]{0,2000}\]\(\s*<?[^\s)>]{0,4000}>?\s+(\"[^\"\n]{0,4000}\"|'[^'\n]{0,4000}'|\([^)\n]{0,4000}\))\s*\)")),
     ("link title", re.compile(r"^ {0,3}\[[^\]\n]{1,500}\]:[ \t]*<?\S+>?[ \t]+(\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\))[ \t]*$", re.M)),
+    ("JSX comment", re.compile(r"\{/\*(.*?)\*/\}", re.S)),  # .mdx and .jsx: renders as nothing
     ("HTML attribute", re.compile(
         r"\s(?:alt|title|aria-label|aria-description|data-[\w-]+)\s*=\s*(\"[^\"]{0,8000}\"|'[^']{0,8000}')", re.I)),
 )
@@ -128,7 +133,24 @@ HIDDEN_REGIONS = (
 # closing tags (see _hidden_elements), because a regex scan per opening tag is quadratic.
 HIDDEN_OPEN_TAG = re.compile(
     r"<([a-z][\w-]{0,30})\b[^>]{0,2000}?(?:\sstyle\s*=\s*[\"'][^\"'>]{0,2000}?" + _HIDE_STYLE
+    + r"|\sstyle\s*=\s*\{\{[^}]{0,500}?" + _JSX_HIDE_STYLE  # MDX/JSX: style={{display: 'none'}}
     + r"|\shidden(?=[\s>/=]))[^>]{0,2000}>", re.I)
+# reStructuredText: a ".." line that is not a directive, target, footnote or substitution is a
+# comment, and so is its indented continuation. Only used on .rst files.
+RST_REGIONS = (
+    ("reStructuredText comment", re.compile(
+        r"^\.\.(?:[ \t]+(?![\w:+.-]+::|_|\[|\|)|(?=[ \t]*\n))([^\n]*(?:\n(?:[ \t]+[^\n]*|[ \t]*(?=\n[ \t]+\S)))*)", re.M)),
+)
+# SVG shows <text> but not <desc>, <title> (tooltip only) or <metadata>, and text can be made invisible
+# with attributes (no CSS needed) or pushed far outside the picture. Only used on .svg files.
+SVG_REGIONS = (
+    ("SVG description", re.compile(r"<(desc|title|metadata)\b[^>]{0,500}>(.*?)</\1\s*>", re.S | re.I)),
+)
+SVG_HIDDEN_TEXT = re.compile(
+    r"<(text|tspan)\b(?=[^>]{0,2000}?(?:\s(?:display\s*=\s*[\"']none|visibility\s*=\s*[\"']hidden|"
+    r"(?:fill-)?opacity\s*=\s*[\"']0(?:\.0+)?[\"']|font-size\s*=\s*[\"']0(?:px)?[\"']|"
+    r"fill\s*=\s*[\"'](?:none|transparent)[\"']|(?:x|y)\s*=\s*[\"']-\d{4,})))[^>]{0,2000}>(.*?)</\1\s*>",
+    re.S | re.I)
 # Shown only after a click. Less hidden than a comment, so severity rises one step instead of to high.
 COLLAPSED_REGIONS = (
     ("collapsed <details> section", re.compile(r"<details\b(?![^>]*\bopen\b)[^>]*>(.*?)(?:</details\s*>|\Z)", re.I | re.S)),
@@ -138,10 +160,18 @@ COLLAPSED_REGIONS = (
 _BUMP = {None: None, "low": "low", "medium": "high", "high": "high"}
 
 
-def hidden_regions(text: str) -> list:
+def hidden_regions(text: str, path: str = "") -> list:
     """[(start, end, label, collapsed)] for text a reader of the rendered page cannot see."""
     regions = []
-    for patterns, collapsed in ((HIDDEN_REGIONS, False), (COLLAPSED_REGIONS, True)):
+    ext = path.lower().rsplit(".", 1)[-1] if "." in path else ""
+    groups = [(HIDDEN_REGIONS, False), (COLLAPSED_REGIONS, True)]
+    if ext in ("rst", "rest"):
+        groups.append((RST_REGIONS, False))
+    elif ext == "svg":
+        groups.append((SVG_REGIONS, False))
+        for m in SVG_HIDDEN_TEXT.finditer(text):
+            regions.append((m.start(2), m.end(2), "invisible SVG text", False))
+    for patterns, collapsed in groups:
         for label, pattern in patterns:
             for m in pattern.finditer(text):
                 if m.lastindex:
@@ -179,7 +209,10 @@ def _negated(text: str, offset: int) -> bool:
 
 
 def check(doc):
-    regions = hidden_regions(doc.text)
+    regions = hidden_regions(doc.text, doc.path)
+    if doc.whole_region:  # an embedded piece that is hidden as a whole (see embedded.py)
+        regions.append((0, len(doc.text)) + doc.whole_region)
+        regions.sort(key=lambda r: r[3])  # a specific hidden element beats a collapsed whole
     for rule in RULES:
         for m in rule.pattern.finditer(doc.text):
             region = _region_at(regions, m.start())

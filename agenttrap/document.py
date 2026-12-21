@@ -48,6 +48,7 @@ class Document:
         self.path = path
         self.text = text
         self.kind = classify(path)
+        self.whole_region = None  # (label, collapsed) when the whole text is hidden or collapsed
         self._starts = [0] + [m.end() for m in _NEWLINE.finditer(text)]
         self._cached_line, self._cached_text = 0, ""
 
