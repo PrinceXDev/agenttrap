@@ -1,20 +1,152 @@
-<p align="center"><img src="docs/media/agenttrap.png" alt="AgentTrap folded document emblem" width="104"></p>
+<div align="center">
+
+<img src="docs/media/agenttrap.png" alt="AgentTrap folded document emblem" width="120">
 
 # AgentTrap
 
-**Find the traps hidden for AI coding agents before you point one at a repo.**
+### Find the traps hidden for AI coding agents, before you point one at a repo.
 
-Discipline: **Precision**. Every claim below has a test behind it. Run them all with one command:
+[![CI](https://github.com/PrinceXDev/agenttrap/actions/workflows/ci.yml/badge.svg)](https://github.com/PrinceXDev/agenttrap/actions/workflows/ci.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-2ea44f)
+![Detection rules: 27](https://img.shields.io/badge/detection%20rules-27-d73a49)
+![Runs offline](https://img.shields.io/badge/runs-offline-6f42c1)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 
+[**Quick start**](#-quick-start) ·
+[**Live demo**](#-see-it-in-action) ·
+[**How it works**](#-how-it-works-decode-then-judge-by-context) ·
+[**Detection rules**](#what-it-finds) ·
+[**CI & GitHub Action**](#-pick-your-workflow) ·
+[**MCP server**](#mcp-server) ·
+[**Safety**](#safety-of-the-scanner-itself)
+
+</div>
+
+---
+
+## ✨ At a glance
+
+| 👁️ See what the agent sees | 🧠 Judges by context | 🚦 Gates your pipeline | 🔒 Safe by design |
+|---|---|---|---|
+| Invisible Unicode, hidden HTML and encoded text are decoded into readable evidence. | The same sentence scores differently in a README, a `CLAUDE.md` or a hidden comment. | Exit codes, SARIF and a reusable GitHub Action fail the build on high findings. | Standard library only. Static analysis. Never runs the code it scans. |
+
+## 🎬 See it in action
+
+<p align="center">
+  <img src="docs/media/terminal-scan.svg" alt="Animated terminal: AgentTrap scanning a trapped repository and printing high severity findings" width="860">
+</p>
+
+<p align="center"><sub>Real output from <code>python -m agenttrap demo/trapped-repo</code>, shortened to three findings.</sub></p>
+
+## 🚀 Quick start
+
+Pick the tab that matches what you want to do. Each one is a few lines and needs nothing installed.
+
+<details open>
+<summary><b>🔍 Scan a repo</b></summary>
+
+```shell
+python demo/make_demo.py                         # builds demo/trapped-repo with one of every trap
+python -m agenttrap demo/trapped-repo --reveal   # scan it and show what the agent sees
+python -m agenttrap . --format summary           # the one-paragraph verdict for a manager
 ```
+
+</details>
+
+<details>
+<summary><b>🧪 Run the tests</b></summary>
+
+```shell
 python -m unittest
 ```
 
-Needs only Python 3.9 or newer, nothing to install. Run it from a fresh clone, in the repo root;
-it takes about 30 to 60 seconds. To try the tool itself:
-`python demo/make_demo.py && python -m agenttrap demo/trapped-repo --reveal`.
+About 30 to 60 seconds from a fresh clone, in the repo root.
 
-## See the hidden line
+</details>
+
+<details>
+<summary><b>✅ Check the scanner itself</b></summary>
+
+```shell
+python -m agenttrap self-test                    # built-in positive and clean controls
+python -m agenttrap self-test --suite controls.json   # add your own expectations
+```
+
+Exit 0 means every control passed, 1 a regression, 2 invalid input. See [Qualify a scanner deployment](#qualify-a-scanner-deployment).
+
+</details>
+
+<details>
+<summary><b>🛡️ Scan an untrusted repo safely</b></summary>
+
+```shell
+python -I path/to/agenttrap/scan.py <target>
+```
+
+The isolated launcher ignores the environment and the target's own files. See [Safety of the scanner itself](#safety-of-the-scanner-itself).
+
+</details>
+
+<details>
+<summary><b>🤖 Use it from an agent</b></summary>
+
+Run it as an [MCP server](#mcp-server), install the [agent guard](#agent-guard), or measure how easily an agent is fooled with [canary mode](#canary-mode).
+
+</details>
+
+## 🧭 Pick your workflow
+
+```mermaid
+flowchart TD
+    S{{What do you need?}} --> A[Review a repo before opening it]
+    S --> B[Block bad changes in CI]
+    S --> C[Protect a running agent]
+    S --> D[Prove what was scanned]
+    A --> A1["python -m agenttrap . --reveal"]
+    B --> B1["GitHub Action + SARIF upload"]
+    C --> C1["Agent guard / MCP server"]
+    D --> D1["Verified scan receipt"]
+    A1 --> V[Trust verdict + risk score]
+    B1 --> V
+    C1 --> V
+    D1 --> V
+```
+
+| I want to... | Use | Learn more |
+|---|---|---|
+| Look at a repo someone else wrote | `python -m agenttrap <path> --reveal` | [Quick start](#-quick-start) |
+| Fail pull requests that add traps | The reusable Action and `--format sarif` | [Using it at a company](#using-it-at-a-company) |
+| Compare two releases | `python -m agenttrap graph` | [Cross-file threat graph](#cross-file-threat-graph) |
+| Keep a tamper-resistant record | `python -m agenttrap verified` | [Verified Scan Mode](#verified-scan-mode) |
+| Stop an agent calling forbidden tools | Permission firewall | [Agent Permission Firewall](#agent-permission-firewall) |
+
+<details>
+<summary><b>How a pull request is gated in CI</b></summary>
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant GH as GitHub
+    participant AT as AgentTrap Action
+    participant Sec as Code scanning
+    Dev->>GH: Open pull request
+    GH->>AT: Run the Action on the PR diff
+    AT->>AT: Decode, detect, score by context
+    AT-->>Sec: Upload SARIF findings
+    AT-->>GH: Exit 1 if a high finding exists
+    GH-->>Dev: Failed check with file, line and rule
+```
+
+</details>
+
+---
+
+## 📌 Why it is trustworthy
+
+Discipline: **Precision**. Every claim below has a test behind it. Run them all with `python -m unittest` (see the Quick start tabs).
+
+## 👁️ See the hidden line
 
 ![Three views of the same file: Build passed, its hidden review-required message, and the scanner verdict](docs/media/vision.gif)
 
@@ -33,8 +165,6 @@ flowchart LR
     E --> F[Review evidence]
     E --> G[CI severity gate]
 ```
-
-[Quick start](#quick-start) · [Detection rules](#what-it-finds) · [Verified scans](#verified-scan-mode) · [Scanner safety](#safety-of-the-scanner-itself)
 
 | Coverage | Count |
 |---|---|
@@ -63,7 +193,7 @@ what GitHub renders. Attackers use that gap:
 
 Linters and secret scanners don't look for these. AgentTrap does, in one pass, standard library only.
 
-## Quick start
+## Reading the output
 
 Needs Python 3.9 or newer (3.11+ for policy files). No dependencies, nothing to install.
 
@@ -95,7 +225,7 @@ Risk score: 100/100
 What the traps try to do: execution (5), override (4), concealment (4), spoofing (4), exfiltration (1)
 ```
 
-## How it thinks: decode, then judge by context
+## 🧠 How it works: decode, then judge by context
 
 A regex pile on raw text misses disguised payloads and cries wolf on normal READMEs. AgentTrap
 works in three steps.
