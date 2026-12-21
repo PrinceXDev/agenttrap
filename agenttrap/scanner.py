@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 from dataclasses import dataclass, field, replace
 
 from . import autorun_rules, config_rules, embedded, encoded, prompt_rules, unicode_rules, workflow_rules
@@ -16,6 +17,7 @@ VENDORED = frozenset("node_modules .venv venv".split())
 # embedded runs first so a finding inside a hidden notebook cell keeps its higher severity.
 CHECKS = (embedded.check, unicode_rules.check, prompt_rules.check, encoded.check, config_rules.check,
           workflow_rules.check, autorun_rules.check)
+# A rule from these modules already explains its line precisely.
 _EXPLAINED_BY_CONFIG = config_rules.RULE_IDS | workflow_rules.RULE_IDS | autorun_rules.RULE_IDS
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 IGNORE_FILE = ".agenttrapignore"
@@ -34,6 +36,7 @@ class ScanResult:
     sources: dict = field(default_factory=dict)  # reported path -> file on disk, for --sanitize
     texts: dict = field(default_factory=dict)  # reported path -> text, for stdin
     notes: list = field(default_factory=list)  # extra lines for the report (baseline, policy)
+    hidden: dict = field(default_factory=dict)  # why -> findings or paths the scanned repo hid from this report
 
     def skip(self, reason: str) -> None:
         self.skipped[reason] = self.skipped.get(reason, 0) + 1
@@ -46,6 +49,9 @@ class ScanResult:
         self.texts.update(other.texts)
         for reason, n in other.skipped.items():
             self.skipped[reason] = self.skipped.get(reason, 0) + n
+        for reason, n in other.hidden.items():
+            self.hidden[reason] = self.hidden.get(reason, 0) + n
+        self.notes += other.notes
 
     def sort(self) -> None:
         self.findings.sort(key=lambda f: (-RANK[f.severity], f.path, f.line, f.col, f.rule))
@@ -94,20 +100,52 @@ class IdentifierIndex:
         return [f for look, f in self.candidates if look in self.ascii_words]
 
 
+_CONTROL_BYTES = re.compile(rb"[\x00-\x08\x0e-\x1a\x1c-\x1f]")
+
+
+def _utf16_guess(sample: bytes):
+    """'utf-16-le' or 'utf-16-be' when the NUL bytes sit on one side of every character pair."""
+    if len(sample) < 4:
+        return None
+    even, odd = sample[0::2].count(0), sample[1::2].count(0)
+    half = len(sample) // 2
+    if odd >= 0.3 * half and even <= 0.02 * half:
+        return "utf-16-le"
+    if even >= 0.3 * half and odd <= 0.02 * half:
+        return "utf-16-be"
+    return None
+
+
 def decode_bytes(raw: bytes):
-    """Return text, or None for binary data. Bad UTF-8 is replaced, never fatal."""
+    """Return text, or None for binary data. Bad UTF-8 is replaced, never fatal.
+
+    A stray NUL byte must not turn a text file into "binary": an agent still reads the rest, so
+    a trap file could otherwise dodge the scan by starting with one. NULs are dropped from text
+    that is valid UTF-8 and mostly NUL-free, and UTF-16 without a byte-order mark is recognised.
+    """
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         try:
             return raw.decode("utf-16")
         except UnicodeDecodeError:
             return None
-    if b"\0" in raw[:8192]:
-        return None
+    sample = raw[:8192]
+    nuls = sample.count(0)
+    if nuls:
+        codec = _utf16_guess(sample)
+        if codec:
+            return raw.decode(codec, "replace")
+        odd = len(_CONTROL_BYTES.findall(sample))  # NULs plus other non-text control bytes
+        if odd * 50 > len(sample):  # more than 2%: a real binary, not a text file with a stray NUL
+            return None
+        try:
+            return raw.decode("utf-8").replace("\0", "")
+        except UnicodeDecodeError:
+            return None
     return raw.decode("utf-8", "replace")
 
 
 def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex = None,
-              honor_ignore: bool = True) -> list:
+              honor_ignore: bool = True, hidden: dict = None) -> list:
     """Run every check on one file's text and return its findings.
 
     honor_ignore=False makes `agenttrap: ignore` comments count for nothing (used by the guard,
@@ -123,6 +161,8 @@ def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex 
                     extra_fixes.setdefault(key, []).extend(f.fixes)
                 elif not doc.ignored(f.line):
                     kept[key] = f
+                elif hidden is not None:
+                    hidden["ignore comments"] = hidden.get("ignore comments", 0) + 1
         except Exception as exc:  # one odd file must never stop a whole scan
             if errors is not None:
                 errors.append(f"{path}: internal error in {check.__module__}: {exc!r}")
@@ -131,7 +171,7 @@ def scan_text(text: str, path: str, errors: list = None, index: IdentifierIndex 
     findings = [replace(f, fixes=f.fixes + tuple(extra_fixes[k])) if k in extra_fixes else f
                 for k, f in kept.items()]
     # A config rule already explains its line precisely; a generic phrase match there is noise.
-    config_lines = {f.line for f in findings if f.rule in _EXPLAINED_BY_CONFIG | {'install-script'}}
+    config_lines = {f.line for f in findings if f.rule in _EXPLAINED_BY_CONFIG}
     return [f for f in findings if not (f.rule in prompt_rules.RULE_IDS and f.line in config_lines)]
 
 
@@ -155,7 +195,8 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
         result.sort()
         return result
 
-    patterns = list(excludes) + _read_ignore_file(root, result)
+    ignore_patterns = _read_ignore_file(root, result)
+    patterns = list(excludes) + ignore_patterns
     root_real = os.path.realpath(root)
     skip_dirs = ALWAYS_SKIPPED if include_vendored else ALWAYS_SKIPPED | VENDORED
 
@@ -168,7 +209,10 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
         keep = []
         for name in sorted(dirnames):
             full, rel = os.path.join(dirpath, name), rel_dir + name
-            if name in skip_dirs or _excluded(rel, patterns):
+            if name in skip_dirs:
+                continue
+            if _excluded(rel, patterns):
+                _count_excluded(rel, ignore_patterns, result)
                 continue
             if os.path.islink(full):  # never follow: avoids loops and reading outside the repo
                 _check_link(full, rel, root_real, result)
@@ -178,6 +222,7 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
         for name in sorted(filenames):
             full, rel = os.path.join(dirpath, name), rel_dir + name
             if _excluded(rel, patterns):
+                _count_excluded(rel, ignore_patterns, result)
                 continue
             if os.path.islink(full):
                 _check_link(full, rel, root_real, result)
@@ -186,11 +231,25 @@ def scan_path(root: str, *, max_bytes: int = DEFAULT_MAX_BYTES, excludes=(), onl
             _scan_file(full, rel, result, max_bytes, index, honor)
 
     result.findings += index.findings()
+    _note_hidden(result)
     if only is not None:
         result.findings = [f for f in result.findings
                            if f.path in only and (f.line == 0 or f.line in only[f.path])]
     result.sort()
     return result
+
+
+def _count_excluded(rel: str, ignore_patterns: list, result: ScanResult) -> None:
+    """Count paths that the scanned folder's own .agenttrapignore hid, whoever else also excluded them."""
+    if _excluded(rel, ignore_patterns):
+        result.hidden[IGNORE_FILE] = result.hidden.get(IGNORE_FILE, 0) + 1
+
+
+def _note_hidden(result: ScanResult) -> None:
+    for why, n in sorted(result.hidden.items()):
+        what = "path(s) were not scanned because of" if why == IGNORE_FILE else "finding(s) were hidden by"
+        result.notes.append(f"Note: {n} {what} {why} inside the scanned files. "
+                            "A hostile repo can use this to excuse itself; review those places.")
 
 
 def _scan_file(full: str, rel: str, result: ScanResult, max_bytes: int, index: IdentifierIndex,
@@ -210,7 +269,7 @@ def _scan_file(full: str, rel: str, result: ScanResult, max_bytes: int, index: I
         return
     result.files_scanned += 1
     result.sources[rel] = full
-    result.findings += scan_text(text, rel, result.errors, index, honor_ignore)
+    result.findings += scan_text(text, rel, result.errors, index, honor_ignore, result.hidden)
 
 
 def _check_link(full: str, rel: str, root_real: str, result: ScanResult) -> None:
