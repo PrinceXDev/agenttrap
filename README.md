@@ -156,6 +156,10 @@ Supply both revisions from the release system and retain stdout as a JSON build 
 
 The report compares finding fingerprints by severity and occurrence count. Its impact map points each affected source toward one changed file through literal references. A null next hop identifies the changed file itself. Removed paths appear separately. An edge records a reference in a flagged excerpt. Computed paths and runtime dependencies require separate inspection.
 
+## Qualify a scanner deployment
+
+Run `python -m agenttrap self-test` for built-in positive and clean controls. To enforce organization-specific expectations, pass `--suite controls.json`. The suite is a JSON array of up to 200 cases, for example `[{"name":"team handbook","path":"handbook.md","text":"Welcome aboard.","rules":[]}]`. A case names the exact expected set of detector rules. The report includes expected, missing and unexpected rules, detector errors, and scanner version. Exit 0 passes all controls, 1 signals a behavioral regression, and 2 rejects invalid input. Suites are data and execute entirely offline.
+
 ## Verified Scan Mode
 
 Run `python -m agenttrap verified /path/to/repo --ref HEAD` to produce a JSON receipt. It records the commit, scanner version, tracked paths, Git object IDs, scan status and findings. The scanner reads committed blobs directly and ignores working-tree changes and repository suppression settings. Use the same scanner version and commit to reproduce the report. Binary files, symlinks, submodules, files over 5 MiB and detector errors make coverage incomplete. Exit 2 means incomplete coverage or a Git error, 1 means complete coverage with high findings, and 0 means complete coverage without high findings. The receipt documents static analysis coverage.

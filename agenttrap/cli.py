@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     guard.add_argument("--guard-settings", action="store_true",
                        help="print the settings.json block that installs the guard, then exit (changes nothing)")
     p.epilog += ("\nSubcommands: `verified [repo] --ref HEAD` scans committed content; `canary make|check` measures how easily an agent is fooled; "
-                 "`mcp` runs AgentTrap as an MCP server.")
+                 "`self-test [--suite FILE]` checks the scanner against known controls; `mcp` runs AgentTrap as an MCP server.")
     p.add_argument("--version", action="version", version=f"agenttrap {__version__}")
     return p
 
@@ -161,6 +161,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["graph"]:
         from . import threatgraph
         return threatgraph.main(argv[1:])
+    if argv[:1] == ["self-test"]:
+        from . import qualification
+        return qualification.main(argv[1:])
     if argv[:1] == ["verified"]:
         from . import verified
         return verified.main(argv[1:])
