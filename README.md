@@ -8,13 +8,17 @@ Discipline: **Precision**. Every claim below has a test behind it. Run them all 
 python -m unittest
 ```
 
+Needs only Python 3.9 or newer, nothing to install. Run it from a fresh clone, in the repo root;
+it takes about 30 to 60 seconds. To try the tool itself:
+`python demo/make_demo.py && python -m agenttrap demo/trapped-repo --reveal`.
+
 | Coverage | Count |
 |---|---|
 | Detection rules | **25**, in 6 intent categories |
 | Trap fixtures (one per rule that works on a single file) | **23** |
 | Clean twins (a near miss for each of those rules) | **23** |
 | Extra benign cases (Arabic, Hebrew, Japanese, emoji, install lines...) | **24** |
-| Tests in total | **147**, run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
+| Tests in total | **176** (11 are documented expected failures), run locally on Windows (Python 3.12, 3.14) and Linux (3.12); CI adds 3.9 and 3.13 |
 
 ---
 
@@ -252,7 +256,9 @@ A tool that reads hostile repos must not become the attack path. All of these ar
   it, then fixed it: the package drops the current folder from the import path unless it's
   AgentTrap's own checkout. `scan.py` with `python -I` is the belt-and-braces launcher, and the
   GitHub Action uses it. Both paths are tested with planted `json.py`, `re.py`, `base64.py` and
-  `sitecustomize.py`.
+  `sitecustomize.py`. On Python 3.9 and 3.10, plain `-m` cannot be made safe from inside the
+  package (Python's own `-m` runner imports `re` first), so use `scan.py` or
+  `python -I -m agenttrap` there; both are tested on every version.
 - **The report can't be hijacked.** Control characters from scanned files are escaped, so a
   hidden ANSI escape or carriage return can't rewrite your terminal.
 - **Secrets aren't repeated.** `mcp-secret` masks the value in messages, snippets, JSON and SARIF.
@@ -330,7 +336,7 @@ demo/make_demo.py   builds a sample repo with every trap
 
 ## How we used AI tools
 
-We used Claude Code (Claude Opus) as a pair programmer: to research the hackathon rules and current
+We used Claude Code (Claude Opus and Claude Sonnet models) as a pair programmer: to research the hackathon rules and current
 attack techniques, choose the idea, draft modules and tests, and run the suite on Windows and Linux.
 We set the scope, the decode-then-judge design, the context weights and the false-positive policy,
 reviewed every change, and can explain every line. All code was written during the hackathon window.
