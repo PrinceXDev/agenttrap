@@ -29,8 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("paths", nargs="*", default=["."], help="files or folders to scan; '-' reads stdin (default: .)")
     out = p.add_argument_group("output")
-    out.add_argument("--format", choices=("text", "json", "sarif", "summary", "html", "vision"), default="text",
-                     help="text (default), json, sarif, html (one self-contained page), summary (the verdict only), or vision (compare flagged excerpts)")
+    out.add_argument("--format", choices=("text", "json", "sarif", "summary", "html", "vision", "markdown"), default="text",
+                     help="text (default), json, sarif, html (one self-contained page), summary (the verdict only), vision (compare flagged excerpts), or markdown (a pull request comment)")
     out.add_argument("--reveal", action="store_true",
                      help="show what the agent sees: decode hidden runs inline and print hidden text in full")
     out.add_argument("--sanitize", action="store_true",
@@ -199,7 +199,7 @@ def main(argv=None) -> int:
         sys.stderr.write(err)
         return code
     try:
-        if args.sanitize and args.format in ("sarif", "summary", "html", "vision"):
+        if args.sanitize and args.format in ("sarif", "summary", "html", "vision", "markdown"):
             raise ScanError("--sanitize works with --format text or json")
         policy = _settings(args)
         result = run(args, policy)
@@ -222,6 +222,9 @@ def main(argv=None) -> int:
         sys.stdout.write(render_sarif(result, shown))
     elif args.format == "html":
         sys.stdout.write(render_html(result, shown))
+    elif args.format == "markdown":
+        from .markdown import render_markdown
+        sys.stdout.write(render_markdown(result, shown))
     elif args.format == "vision":
         from .vision import render_vision
         sys.stdout.write(render_vision(shown))

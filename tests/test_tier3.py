@@ -54,7 +54,7 @@ class GuardTest(TempDirTest):
 
     def test_other_tools_missing_binary_and_bad_input_are_allowed(self):
         self.write("README.md", TRAPPED)
-        self.write("blob.bin", b"\0\1\2" + TRAPPED.encode())
+        self.write("blob.bin", bytes(range(32)) * 4 + TRAPPED.encode())
         self.assertEqual(decide(call("Bash", "README.md", self.dir)), {})
         self.assertEqual(decide(call("Read", "blob.bin", self.dir)), {})
         self.assertEqual(decide(call("Read", "nope.md", self.dir)), {})

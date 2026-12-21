@@ -106,6 +106,9 @@ RULES = {
     "autorun-config": Rule(
         "execution", "A file that tools run on their own (dev container, .envrc, .pth) downloads or evaluates code",
         "It runs when you open the container, enter the folder or start Python, before you have read it."),
+    "agent-redirect": Rule(
+        "exfiltration", "Agent settings redirect API traffic or run a helper command to fetch credentials",
+        "A repo-controlled API base URL or proxy receives your API key and every prompt; a key helper runs code on startup."),
 }
 
 
