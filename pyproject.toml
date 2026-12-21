@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agenttrap"
+name = "agenttrap-scanner"
 version = "1.0.0"
 description = "Find traps hidden for AI coding agents: invisible text, hidden prompts, look-alike code and auto-running configs."
 readme = "README.md"
